@@ -798,6 +798,16 @@ func scelta(g: int, d: Dictionary) -> Variant:
 			if sf >= 0 and m.attr(g, "forza") + m.G[g]["mano"].size() * 2 >= m.attr(sf, "forza") + m.G[sf]["mano"].size() * 2:
 				return "si"
 			return "no"
+		"talos":
+			var r: String = m.MO["talos"]["reg"]
+			var nemici := false
+			if r != "":
+				for x in Dati.TERRE[Dati.terra(r)]["r"]:
+					if m.R.has(x) and not m.altri_in(x, g).is_empty():
+						nemici = true
+			if nemici and ks.has("attacco"):
+				return "attacco"
+			return "fermo"
 		"ritirata_tattica":
 			return "no"
 		"cassandra":

@@ -43,8 +43,13 @@ func img(nome: String) -> Texture2D:
 		tex[nome] = load(p) if ResourceLoader.exists(p) else null
 	return tex[nome]
 
+var file_tex := "res://assets/img/mappa.webp"
+
 func aggiorna(m: Motore) -> void:
 	M = m
+	if Dati.file_mappa() != file_tex:
+		file_tex = Dati.file_mappa()
+		tex_mappa = load(file_tex)
 	pezzi = Pezzi.elenco(m)
 	queue_redraw()
 

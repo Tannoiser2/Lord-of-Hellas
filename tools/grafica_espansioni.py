@@ -335,9 +335,63 @@ def dei():
         f.save(P.OUT + 'monumenti/' + k + '.webp', 'WEBP', quality=88, method=4)
 
 
+# ------------------------------------------------------------------ mappe per 5 e 6 giocatori (Atlantide e Troade accese)
+def mappe():
+    from PIL import ImageDraw, ImageEnhance, ImageFilter
+    m0 = Image.open(P.trova('798687B50F1075A43E5A85E6DD669C5292FCE72A')).convert('RGB')
+    S = m0.width
+    k = S / 1600
+    troia = [(1120 * k, 0), (S, 0), (S, 1000 * k), (1180 * k, 1000 * k), (1110 * k, 900 * k), (1110 * k, 420 * k), (1070 * k, 300 * k), (1100 * k, 180 * k)]
+    atl = [(1135 * k, 1060 * k), (S, 1060 * k), (S, S), (1135 * k, S)]
+    for nome, scure in [('mappa_5', [troia]), ('mappa_6', [])]:
+        ov = Image.new('L', m0.size, 0)
+        d = ImageDraw.Draw(ov)
+        for p in scure:
+            d.polygon(p, fill=255)
+        d.rectangle((990 * k, 1430 * k, 1075 * k, 1530 * k), fill=255)
+        d.rectangle((265 * k, 1415 * k, 380 * k, 1585 * k), fill=255)
+        ov = ov.filter(ImageFilter.GaussianBlur(9 * k))
+        scuro = ImageEnhance.Color(Image.eval(m0, lambda v: int(v * 0.28))).enhance(0.25)
+        m = Image.composite(scuro, m0, ov)
+        m.resize((3200, 3200), Image.LANCZOS).save(P.OUT + nome + '.webp', 'WEBP', quality=84, method=4)
+
+
+# ------------------------------------------------------------------ eserciti viola e marrone (5-6 giocatori)
+def colori():
+    for col, en, fig in [('viola', 'Purple', 'Figurine_Custom'), ('marrone', 'Brown', 'Brown_')]:
+        for tipo, cart, nome in [('oplita', 'Hoplites/Hoplite/', 'Hoplite'), ('sacerdote', 'Priests/Priest/', 'Priest')]:
+            p = SB + cart + ('Figurine_Custom.png' if col == 'viola' else 'Brown_%s.png' % nome)
+            f = scontorna(Image.open(p))
+            bb = f.getbbox()
+            if bb:
+                f = f.crop(bb)
+            f.thumbnail((900, 900), Image.LANCZOS)
+            f.save(P.OUT + 'pedine/%s_%s.webp' % (tipo, col), 'WEBP', quality=88, method=4)
+        b = Image.open(SB + 'Player_Boards/%s_Army_Board.png' % en)
+        b = b.resize((1653, int(b.height * 1653 / b.width)), Image.LANCZOS)
+        # la forma della plancia è la stessa di quelle della scatola base: se ne usa la trasparenza
+        alfa = Image.open(P.OUT + 'armate/plancia_rosso.webp').convert('RGBA').split()[3].resize(b.size)
+        b = b.convert('RGB')
+        b.putalpha(alfa)
+        tmp = '/tmp/_armata_%s.png' % col
+        b.save(tmp)
+        src = __import__('inspect').getsource(P.plance_armate).replace(
+            "{'rosso': 'Red', 'verde': 'Green', 'blu': 'Blue', 'giallo': 'Yellow'}", repr({col: en}))
+        ns = dict(P.__dict__)
+        exec(src, ns)
+        ns['plance_armate']({en + ' Army Board': tmp})
+    from PIL import ImageDraw
+    for t, p in [('viola', DUMP + '/Glory_Token_6.png'), ('marrone', SB + 'Glory_Tokens/Glory_Token.png')]:
+        im = Image.open(p).convert('RGB').resize((256, 256), Image.LANCZOS)
+        m = Image.new('L', im.size, 0)
+        ImageDraw.Draw(m).ellipse((3, 3, 252, 252), fill=255)
+        im.putalpha(m)
+        im.save(P.OUT + 'segnalini/gloria_' + t + '.webp', 'WEBP', quality=88)
+
+
 if __name__ == '__main__':
     tutti = {'eventi': eventi, 'evoluzioni': evoluzioni, 'imprese': imprese, 'combattimento': combattimento, 'mostri': mostri,
-             'artefatti': artefatti, 'eroi': eroi, 'templi': templi, 'dei': dei}
+             'artefatti': artefatti, 'eroi': eroi, 'templi': templi, 'dei': dei, 'mappe': mappe, 'colori': colori}
     for p in (PASSI or list(tutti)):
         print('...', p)
         tutti[p]()

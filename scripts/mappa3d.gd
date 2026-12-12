@@ -73,7 +73,8 @@ func _ready() -> void:
 	pm.size = Vector2(16, 16)
 	piano.mesh = pm
 	var mm := StandardMaterial3D.new()
-	mm.albedo_texture = load("res://assets/img/mappa.webp")
+	mm.albedo_texture = load(Dati.file_mappa())
+	mat_mappa = mm
 	mm.roughness = 1.0
 	mm.metallic_specular = 0.1
 	mm.albedo_color = Color(0.92, 0.92, 0.92)
@@ -177,8 +178,12 @@ func _etichetta(testo: String, dim: int, col := Color.WHITE) -> Label3D:
 	l.no_depth_test = false
 	return l
 
+var mat_mappa: StandardMaterial3D
+
 func aggiorna(m: Motore) -> void:
 	M = m
+	if mat_mappa and mat_mappa.albedo_texture and mat_mappa.albedo_texture.resource_path != Dati.file_mappa():
+		mat_mappa.albedo_texture = load(Dati.file_mappa())
 	var visti := {}
 	for p in Pezzi.elenco(m):
 		var k: String = p["k"]

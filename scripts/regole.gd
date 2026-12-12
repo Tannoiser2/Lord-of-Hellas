@@ -265,6 +265,17 @@ Ci sono porti in Calcidica, Acarnania, Beozia, Messenia e Creta (più Atlantide 
 - [b]Apollo[/b] al posto di Ermes, in Acarnania: +1 alla Velocità; ai livelli 2-5, una, due o tre volte, guarisci un infortunio oppure uccidi un oplita nemico.
 - [b]Ade[/b] al posto di Zeus, in Tessaglia: +1 alla Forza; al livello 2 muovi un mostro, al 3 lo muovi oppure gli fai fare l'attacco alla regione, dal 4 entrambe le cose.
 Ogni dio porta il suo artefatto (Tridente, Liuto, Elmo), che va a chi controlla la regione del monumento, e il suo mazzo di benedizioni, che sostituisce quello del dio rimpiazzato."""},
+		{"t": "Reworked: 5 e 6 giocatori", "img": "mappa_6", "c": """Con il Reworked attivo si può giocare in [b]5 o 6[/b] (Nuova partita: scegli il numero di eroi).
+
+[b]Cinque giocatori: Atlantide[/b] (Terra viola, a sud-est): Atlantide Nord (porto), il Cerchio Interno e Atlantide Sud. Entra l'esercito [b]viola[/b].
+- Nel [b]Cerchio Interno[/b] c'è la [b]Fabbrica[/b]: si costruisce come un tempio (conta come tempio, non usa i numeri della carta Tempio) e risveglia [b]Talos[/b], che si mette lì.
+- Chi controlla il Cerchio Interno [b]comanda Talos[/b]: una volta per turno (azione «Comanda Talos») e ogni volta che si attivano i mostri di livello I, gli fa fare l'attacco alla regione o un passo. Il suo eroe non può cacciarlo. Se nessuno controlla la regione, Talos si comporta come un normale mostro di livello I.
+- Si pescano 3 mostri per livello invece di 2 e i porti ci sono sempre.
+
+[b]Sei giocatori: anche la Troade[/b] (Terra marrone, a nord-est): Troia, Misia, Lesbo (porto) e Ionia. Entra l'esercito [b]marrone[/b].
+- [b]Troia[/b] ha le mura: chi difende Troia con almeno un oplita ha +2 alla Forza dell'Esercito; chi la controlla ha 1 carta in più nel limite della mano. I mostri non entrano mai a Troia e non la attaccano.
+
+Le condizioni di vittoria restano quelle del Reworked: 2 Terre, 5 templi, 3 mostri, 4 Glorie o il Re dei Re."""},
 		{"t": "La versione digitale", "c": """[b]Come si gioca qui[/b]
 - A destra il pannello della decisione in corso e, sopra, il Consigliere. In basso la tua mano: le carte sono i comandi (toccale per giocarle in battaglia e in caccia, o per sceglierle). A sinistra i giocatori: tocca un riquadro per vedere plancia, artefatti e benedizioni.
 - Sulla mappa: tocca le regioni evidenziate. Trascina per spostare la vista, pizzica per lo zoom, ruota con due dita (o con il tasto destro del mouse). Il pulsante 3D mostra il tabellone in tre dimensioni.

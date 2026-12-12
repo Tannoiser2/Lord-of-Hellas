@@ -124,7 +124,7 @@ func _ready() -> void:
 		if d is Dictionary:
 			regole_opz = d
 	posti_conf = []
-	for i in 4:
+	for i in 6:
 		posti_conf.append({"nome": "Giocatore %d" % (i + 1) if i == 0 else "Avversario %d" % i, "tipo": "umano" if i == 0 else "ia"})
 	if par.has("s"):
 		ospite_codice = str(par["s"]).to_upper().left(4)
@@ -406,13 +406,17 @@ func _nuova(w: float, h: float) -> void:
 	_titolo(radice, "Nuova partita", int(minf(56.0, w / 16.0)), 0, y, w)
 	y += 80
 	_et(radice, "Quanti eroi al tavolo?", 24, CREMA, x, y, cw * 0.5, font_m)
-	for i in range(2, 5):
+	var max_g := 6 if regole_opz.get("reworked", false) else 4
+	if num_giocatori > max_g:
+		num_giocatori = max_g
+	var passo_b := minf(92.0, (cw * 0.5) / (max_g - 1))
+	for i in range(2, max_g + 1):
 		var k := i
-		_btn(radice, str(i), 26, x + cw * 0.5 + (i - 2) * 92, y - 6, 80, 50, func():
+		_btn(radice, str(i), 26, x + cw * 0.5 + (i - 2) * passo_b, y - 6, passo_b - 10, 50, func():
 			num_giocatori = k
 			sporco = true, true, ROSSO if num_giocatori == i else PIETRA2)
 	y += 64
-	var rh := clampf(h * 0.085, 54.0, 76.0)
+	var rh := clampf(h * 0.085, 54.0, 76.0 if num_giocatori <= 4 else 64.0)
 	for i in num_giocatori:
 		var k := i
 		var c: Dictionary = posti_conf[i]
@@ -900,7 +904,7 @@ func _scheda(g: int, x: float, y: float, w: float, h: float) -> void:
 		"Opliti %d (riserva %d)" % [motore.sul_tabellone(g), motore.riserva(g)],
 		"Sacerdoti %d  Carte %d" % [int(G["sac"]), G["mano"].size() if not G.has("nmano") else int(G["nmano"])],
 		"Regioni %d  Terre %d" % [motore.regioni_di(g).size(), motore.terre_di(g).size()],
-		"Templi %d/5  Mostri %d/3" % [motore.templi_di(g), G["trofei"].size()],
+		"Templi %d/%d  Mostri %d/3" % [motore.templi_di(g), motore.soglia_templi(), G["trofei"].size()],
 	]
 	for t in righe:
 		if ry + fs * 1.3 > h - 4:
@@ -1113,8 +1117,8 @@ func _q_numero(p: Control, x: float, y: float, w: float, h: float, d: Dictionary
 		_btn(p, str(v), 26, x + (i % col) * (bw + 6), y + (i / col) * 66, bw, 60, func(): rispondi(vv))
 
 func _q_regione(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
-	_et(p, "Tocca una regione evidenziata sulla mappa, oppure scegli qui:", 15, GRIGIO, x, y, w)
-	y += 42
+	_et(p, "Tocca una regione sulla mappa o scegli qui:", 15, GRIGIO, x, y, w, font_b, false, false)
+	y += 30
 	var regs: Array = d["regioni"].duplicate()
 	regs.sort_custom(func(a, b): return Dati.nome(a) < Dati.nome(b))
 	var col := 2 if regs.size() > 6 else 1

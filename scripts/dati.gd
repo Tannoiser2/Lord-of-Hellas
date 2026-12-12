@@ -185,6 +185,14 @@ static func _compila() -> void:
 		REGIONI[r]["p"] = int(REGIONI[r]["p"])
 		REGIONI[r]["citta"] = int(REGIONI[r]["citta"])
 
+## la mappa da usare: con Atlantide (5 giocatori) o anche con la Troade (6)
+static func file_mappa() -> String:
+	if REGIONI.has("troia"):
+		return "res://assets/img/mappa_6.webp"
+	if REGIONI.has("atlantide_nord"):
+		return "res://assets/img/mappa_5.webp"
+	return "res://assets/img/mappa.webp"
+
 static func nome(r: String) -> String:
 	return REGIONI[r]["n"] if REGIONI.has(r) else r
 

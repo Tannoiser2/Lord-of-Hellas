@@ -736,7 +736,7 @@ func distanze(g: int) -> Dictionary:
 	meno_terra = 0
 	for i in serve:
 		meno_terra += mancanti[i]
-	return {"signore": meno_terra, "prediletto": maxi(0, 5 - templi_di(g)), "ammazzamostri": 3 - G[g]["trofei"].size()}
+	return {"signore": meno_terra, "prediletto": maxi(0, soglia_templi() - templi_di(g)), "ammazzamostri": 3 - G[g]["trofei"].size()}
 
 # ------------------------------------------------------------------ il turno
 func turno(g: int) -> void:
@@ -813,6 +813,8 @@ func azioni_possibili(g: int) -> Array:
 		for a in G[g]["art"]:
 			if a["carico"] and _art_usabile_ora(g, a["id"]):
 				l.append({"k": "art:" + a["id"], "n": Dati.ARTEFATTI[a["id"]]["n"], "d": Dati.pulito(Dati.ARTEFATTI[a["id"]]["testo"]), "gruppo": "art", "img": a["id"]})
+	if rw() and MO.has("talos") and MO["talos"]["reg"] != "" and padrone_talos() == g and not T.get("talos", false):
+		l.append({"k": "normale:talos", "n": "Comanda Talos", "d": "Controlli la Fabbrica: Talos fa l'attacco alla regione o si muove di una regione.", "gruppo": "normale"})
 	if rw() and not T.get("sfida", false) and lim < 5 and not _sfidabili(g).is_empty():
 		l.append({"k": "normale:sfida", "n": "Sfida un eroe", "d": "Sfidi un eroe nella tua regione che ha almeno un Segnalino Gloria: se rifiuta ti cede una Gloria, se accetta combattete.", "gruppo": "normale"})
 	# benedizioni «in qualsiasi momento»
@@ -908,6 +910,8 @@ func _mostri_cacciabili(g: int) -> Array:
 		return []
 	var l := []
 	for m in mostri_in(pos):
+		if m == "talos" and padrone_talos() == g:
+			continue
 		if MO[m]["evol"].has("sacerdote_caccia") and int(G[g]["sac"]) < 1:
 			continue
 		if MO[m]["evol"].has("comando3") and attr(g, "comando") < 3:
@@ -925,7 +929,7 @@ func _santuari_liberi(g: int) -> Array:
 			continue
 		if rw() and mostri_in(r).has("pitone") and not ha_ben(g, "invisibilita"):
 			continue
-		if str(s) != "delfi" and templi_fatti >= max_templi:
+		if not (str(s) in ["delfi", "fabbrica"]) and templi_fatti >= max_templi:
 			continue
 		l.append(r)
 	return l
@@ -1020,6 +1024,9 @@ func esegui(g: int, v: Dictionary) -> void:
 					T["preghiera"] = true
 					T["lim"] = maxi(int(T.get("lim", 0)), 1)
 					await preghiera(g)
+				"talos":
+					T["talos"] = true
+					await comanda_talos(g)
 				"cura":
 					T["eroe"] = true
 					T["lim"] = maxi(int(T.get("lim", 0)), 2)
@@ -1223,6 +1230,9 @@ func forza_esercito(g: int, nemico: int, r: String, att: bool, giocate: Array, e
 	if ha_ben(g, "presenza_eroica") and G[g]["pos"] == r:
 		f += 2
 		dett.append("Presenza eroica +2")
+	if r == "troia" and not att and op(r, g) > 0:
+		f += 2
+		dett.append("mura di Troia +2")
 	if ha_ben(g, "ispirazione_divina"):
 		var k := 0
 		for mm in MON:
@@ -2175,9 +2185,15 @@ func costruisci_tempio(g: int) -> void:
 	R[r]["tempio"] = true
 	storia.append({"t": "tempio", "r": r})
 	var delfi: bool = str(santuario(r)) == "delfi"
-	if not delfi:
+	var fabbrica: bool = str(santuario(r)) == "fabbrica"
+	if not delfi and not fabbrica:
 		templi_fatti += 1
-	nota("%s costruisce %s in %s." % [chi(g), "l'Oracolo di Delfi" if delfi else "il tempio n. %d" % templi_fatti, Dati.nome(r)], "tempio")
+	nota("%s costruisce %s in %s." % [chi(g), "l'Oracolo di Delfi" if delfi else ("la Fabbrica" if fabbrica else "il tempio n. %d" % templi_fatti), Dati.nome(r)], "tempio")
+	if fabbrica and MO.has("talos") and MO["talos"]["reg"] == "" and not MO["talos"]["ucciso"]:
+		MO["talos"]["reg"] = r
+		mostro_mosso.emit("talos", "", r)
+		annuncio.emit("Talos si risveglia!", "Lo comanda chi controlla il Cerchio Interno")
+		nota("Talos si risveglia nella Fabbrica: lo comanda chi controlla il Cerchio Interno.", "mostro")
 	colpo.emit(r, "tempio")
 	scena.emit("tempio", {"r": r, "g": g})
 	dai_sacerdote(g)
@@ -2185,6 +2201,8 @@ func costruisci_tempio(g: int) -> void:
 	await pausa(0.6)
 	if delfi:
 		await oracolo(g)
+	elif fabbrica:
+		pass
 	elif carta_tempio["scelte"].has(float(templi_fatti)) or carta_tempio["scelte"].has(templi_fatti):
 		if not rw() or scelte_ben < int(Dati.E["MAX_SCELTE_BENEDIZIONI"]):
 			await scelta_benedizioni(g)
@@ -3645,8 +3663,16 @@ func _rom(l: int) -> String:
 	return ["", "I", "II", "III"][clampi(l, 0, 3)]
 
 ## attivazione di un mostro (al posto del dado): attacco alla regione se può farlo, se no calpesta, se no si muove
+func padrone_talos() -> int:
+	if not R.has("cerchio_interno") or not R["cerchio_interno"]["tempio"]:
+		return -1
+	return ctrl("cerchio_interno")
+
 func attiva_mostro(g: int, m: String) -> void:
 	if MO[m]["reg"] == "":
+		return
+	if m == "talos" and padrone_talos() >= 0:
+		await comanda_talos(padrone_talos())
 		return
 	scena.emit("dado", {"m": m, "f": "azione"})
 	await pausa(0.6)
@@ -3669,6 +3695,20 @@ func attiva_mostro(g: int, m: String) -> void:
 		if not vicini.has(v):
 			v = vicini[0]
 		_sposta_mostro(m, v)
+
+## chi controlla la Fabbrica comanda Talos: attacco alla regione oppure un passo
+func comanda_talos(c: int) -> void:
+	var opz := [{"k": "muovi", "n": "Talos si muove di una regione"}, {"k": "fermo", "n": "Talos resta fermo"}]
+	if MO["talos"]["reg"] != "troia" and _puo_attaccare("talos"):
+		opz.push_front({"k": "attacco", "n": "Attacco alla regione di Talos"})
+	var v = await chiedi(c, {"tipo": "scelta", "cosa": "talos", "t": "Comandi Talos: cosa fa?", "opz": opz})
+	if v == "attacco":
+		await attacco_regione(c, "talos")
+	elif v == "muovi":
+		var vic := _vicini_mostro("talos")
+		var r = await chiedi(c, {"tipo": "regione", "cosa": "mostro", "m": "talos", "regioni": vic, "da": MO["talos"]["reg"], "t": "Dove va Talos?"})
+		if vic.has(r):
+			_sposta_mostro("talos", r)
 
 func _vicini_mostro(m: String) -> Array:
 	var da: String = MO[m]["reg"]
@@ -3715,6 +3755,9 @@ func _puo_attaccare(m: String) -> bool:
 						return true
 			return false
 	return _opliti_in([r])
+
+func soglia_templi() -> int:
+	return (4 if n() == 2 else 5) if rw() else 5
 
 func _condizione_rw(g: int) -> String:
 	var terre := terre_di(g)
