@@ -21,7 +21,7 @@ signal pronta
 const MAX_OPLITI := 15
 const MAX_SACERDOTI := 4
 const NOMI_VITTORIE := {"signore": "Signore della Guerra di Hellas", "prediletto": "Prediletto degli Dei",
-	"ammazzamostri": "Ammazzamostri", "re": "Re dei Re"}
+	"ammazzamostri": "Ammazzamostri", "re": "Re dei Re", "gloria": "Cercatore di Gloria"}
 
 var rng := RandomNumberGenerator.new()
 var G: Array = []
@@ -50,6 +50,20 @@ var vittoria := ""
 var finti := false
 var lento := 1.0
 var storia: Array = []           # per il replay: mosse e battaglie
+
+# regole opzionali della partita (vedi rw() e le funzioni «_rw» in fondo): {reworked, ...}
+var regole := {}
+# solo con le regole Reworked
+var mazzo_ev: Array = []         # mazzo degli eventi Reworked (id evento o evoluzione)
+var ev_scoperti: Array = []      # 2 eventi scoperti
+var mazzo_q: Array = []          # imprese della partita (segrete)
+var pile_mostri := {}            # livello -> [mostri ancora da piazzare, il primo è in cima]
+var scop_c: Array = []           # 2 carte combattimento scoperte
+var scop_art: Array = []         # 2 artefatti neutrali scoperti
+var mazzi_ben := {}              # dio -> mazzo di benedizioni
+var scop_ben := {}               # dio -> benedizioni scoperte [{id, cubo}]
+var scelte_ben := 0              # Scelte di Benedizioni fatte (massimo 3)
+var premio_oracolo := {}
 
 # stato del turno in corso
 var T := {}
@@ -116,7 +130,10 @@ func chi(g: int) -> String:
 	return eroe_nome(g) if G[g]["eroe"] != "" else nome(g)
 
 func attr(g: int, a: String) -> int:
-	return 1 if G[g]["inf"][a] else int(G[g]["attr"][a])
+	var v := 1 if G[g]["inf"][a] else int(G[g]["attr"][a])
+	if T.get("g", -1) == g and T.get("calice", "") == a:
+		v = mini(5, v + 1)
+	return v
 
 func base(g: int, a: String) -> int:
 	return int(G[g]["attr"][a])
@@ -135,6 +152,12 @@ func ha_ben(g: int, b: String) -> bool:
 	return G[g]["ben"].has(b)
 
 func limite_mano(g: int) -> int:
+	if rw():
+		# Reworked: il limite è il Comando (al massimo 5); chi controlla Troia tiene 1 carta in più
+		var k := mini(attr(g, "comando"), 5)
+		if R.has("troia") and ctrl("troia") == g:
+			k += 1
+		return maxi(k, 1)
 	return 6 if ha_ben(g, "armeria") else 4
 
 func sacerdoti_tot(g: int) -> int:
@@ -210,6 +233,8 @@ func regioni_di(g: int) -> Array:
 
 func popolazione(r: String, g: int) -> int:
 	var p := int(Dati.REGIONI[r]["p"])
+	if g >= 0 and G[g]["eroe"] == "odisseo" and G[g]["pos"] == r and (citta(r) > 0 or r == "laconia"):
+		p = maxi(1, p - 1)
 	if g >= 0 and ha_ben(g, "sostegno_b"):
 		p = maxi(1, p - 1)
 	return p
@@ -297,6 +322,9 @@ func aggiorna_controllo(r: String, g: int) -> void:
 func prendi_controllo(r: String, g: int) -> void:
 	var prima := ctrl(r)
 	if prima == g:
+		return
+	if rw() and mostri_in(r).has("satiro"):
+		nota("Il Satiro impedisce di prendere il controllo di %s." % Dati.nome(r), "mostro")
 		return
 	R[r]["ctrl"] = g
 	storia.append({"t": "ctrl", "r": r, "g": g})
@@ -397,6 +425,9 @@ func _mescola(a: Array) -> void:
 
 func pesca_c(g: int, k := 1, rispetta_limite := true) -> int:
 	var presi := 0
+	if rw():
+		presi = await _pesca_c_rw(g, k)
+		k = 0
 	for i in k:
 		_rimescola(mazzo_c, scarti_c)
 		if mazzo_c.is_empty():
@@ -458,7 +489,8 @@ func scegli_artefatto(g: int, k: int) -> void:
 # ------------------------------------------------------------------ preparazione della partita
 ## giocatori: [{nome, tipo}], opz: {seme}
 func prepara(giocatori: Array, opz := {}) -> void:
-	Dati.carica()
+	regole = opz.get("regole", {}).duplicate(true)
+	Dati.imposta(regole, giocatori.size())
 	if opz.has("seme"):
 		rng.seed = int(opz["seme"])
 	else:
@@ -525,6 +557,8 @@ func prepara(giocatori: Array, opz := {}) -> void:
 			MO[m]["reg"] = Dati.EVENTI_MOSTRO[e]["regione"]
 	mazzo_e.append_array(usati)
 	_mescola(mazzo_e)
+	if rw():
+		_prepara_rw()
 
 func partita(giocatori: Array, opz := {}) -> void:
 	prepara(giocatori, opz)
@@ -532,9 +566,14 @@ func partita(giocatori: Array, opz := {}) -> void:
 	annuncio.emit("Lords of Hellas", "La carta Tempio e i primi mostri sono sul tabellone")
 	nota("Comincia la partita. Le imprese sul tabellone: %s." % ", ".join(slot_imprese.map(func(q): return Dati.IMPRESE[q]["n"])), "titolo")
 	await pausa(1.5)
+	if rw():
+		await _piazza_mostri_iniziali_rw()
 	for g in n():
 		await pesca_c(g, 1)
-	await scelta_eroi()
+	if rw():
+		await _scelta_eroi_rw()
+	else:
+		await scelta_eroi()
 	pronta.emit()
 	await gioca()
 
@@ -609,6 +648,18 @@ func bonus_iniziale(g: int) -> void:
 			await prendi_gloria(g, t)
 		"eracle":
 			G[g]["attr"]["forza"] = 2
+		"cassandra":
+			metti_opliti(G[g]["pos"], g, -1)
+			R[G[g]["pos"]]["ctrl"] = g
+		"odisseo":
+			var regs: Array = Dati.REGIONI.keys().filter(func(r): return r != "troia")
+			var v = await chiedi(g, {"tipo": "regione", "cosa": "eroe", "regioni": regs, "t": "Odisseo: in quale regione parte il tuo eroe?"})
+			if regs.has(v):
+				G[g]["pos"] = v
+		"cleito":
+			dai_sacerdote(g)
+		"ettore":
+			G[g]["attr"]["comando"] = 2
 	cambiato.emit()
 
 func prendi_gloria(g: int, t: String) -> void:
@@ -626,9 +677,12 @@ func prendi_gloria(g: int, t: String) -> void:
 	cambiato.emit()
 
 # ------------------------------------------------------------------ vittoria
-func controlla_vittoria() -> bool:
+func controlla_vittoria(fine_turno := false) -> bool:
 	if fine:
 		return true
+	# Reworked: si vince solo alla fine del proprio turno
+	if rw() and not fine_turno:
+		return false
 	for g in n():
 		var c := condizione(g)
 		if c != "":
@@ -637,6 +691,8 @@ func controlla_vittoria() -> bool:
 	return false
 
 func condizione(g: int) -> String:
+	if rw():
+		return _condizione_rw(g)
 	var terre := terre_di(g)
 	if n() == 3:
 		terre.erase("blu")
@@ -679,7 +735,7 @@ func distanze(g: int) -> Dictionary:
 
 # ------------------------------------------------------------------ il turno
 func turno(g: int) -> void:
-	T = {"g": g, "opliti": false, "eroe": false, "preghiera": false, "art": "", "speciali": 1, "fatte": 0, "ben_usate": {}}
+	T = {"g": g, "opliti": false, "eroe": false, "preghiera": false, "art": "", "speciali": 1, "fatte": 0, "ben_usate": {}, "lim": 0, "sfida": false}
 	inizio_turno.emit(g)
 	cambiato.emit()
 	annuncio.emit("Turno di %s" % chi(g), "Giro %d" % giro)
@@ -712,6 +768,9 @@ func turno(g: int) -> void:
 			return
 		if T["fatte"] >= T["speciali"]:
 			break
+	if rw():
+		await _fine_turno_rw(g)
+		return
 	await controlla_limite(g)
 
 ## le azioni che g può fare adesso: k = "tipo:chiave"
@@ -719,30 +778,35 @@ func azioni_possibili(g: int) -> Array:
 	var l := []
 	var su_impresa: bool = not G[g]["impresa"].is_empty()
 	# azioni normali
-	if not T["opliti"]:
+	var lim: int = T.get("lim", 0)
+	if not T["opliti"] and (not rw() or lim < 4):
 		if _opliti_mobili(g) > 0:
 			l.append({"k": "normale:opliti", "n": "Muovi opliti", "d": "Fino a %d opliti (il tuo Comando) di una regione verso regioni confinanti." % attr(g, "comando"), "gruppo": "normale"})
 		if ha_ben(g, "volontari") and not regioni_di(g).is_empty() and riserva(g) > 0:
 			l.append({"k": "ben:volontari", "n": "Volontari locali", "d": "Al posto del movimento degli opliti: recluti 2 opliti in una tua regione.", "gruppo": "ben"})
 		if ha_ben(g, "stivali_alati") and sul_tabellone(g) > 0:
 			l.append({"k": "ben:stivali_alati", "n": "Stivali alati", "d": "Al posto del movimento degli opliti: 1 oplita in qualsiasi regione.", "gruppo": "ben"})
-	if not T["eroe"]:
+	if not T["eroe"] and (not rw() or lim < 2):
 		if su_impresa:
 			l.append({"k": "normale:impresa", "n": "Avanza nell'impresa", "d": "Al posto del movimento dell'eroe sali di un gradino dell'impresa.", "gruppo": "normale"})
-		else:
+		elif G[g]["pos"] != "":
 			l.append({"k": "normale:eroe", "n": "Muovi l'eroe", "d": "Fino a %d regioni (la tua Velocità)." % attr(g, "velocita"), "gruppo": "normale"})
+			if G[g]["eroe"] == "cleito" and infortuni(g) > 0:
+				l.append({"k": "normale:cura", "n": "Cleito si cura", "d": "Al posto del movimento dell'eroe guarisci 1 infortunio.", "gruppo": "normale"})
 			if ha_ben(g, "flessioni"):
 				l.append({"k": "ben:flessioni", "n": "Flessioni", "d": "Al posto del movimento dell'eroe peschi 1 carta combattimento.", "gruppo": "ben"})
 			if ha_ben(g, "apprendista") and sul_tabellone(g) > 0:
 				l.append({"k": "ben:apprendista", "n": "Apprendista dell'eroe", "d": "Al posto del movimento dell'eroe sposti 1 oplita di %d regioni." % attr(g, "velocita"), "gruppo": "ben"})
 			if ha_ben(g, "caccia_selvaggia") and base(g, "forza") > 1 and not _mostri_cacciabili(g).is_empty():
 				l.append({"k": "ben:caccia_selvaggia", "n": "Caccia selvaggia", "d": "Al posto del movimento dell'eroe: -1 Forza per sempre e cacci subito.", "gruppo": "ben"})
-	if not T["preghiera"] and int(G[g]["sac"]) > 0 and not _monumenti_preghiera(g).is_empty():
+	if not T["preghiera"] and (not rw() or lim < 1) and int(G[g]["sac"]) > 0 and not _monumenti_preghiera(g).is_empty():
 		l.append({"k": "normale:preghiera", "n": "Preghiera", "d": "Manda un sacerdote a un monumento: +1 all'attributo del dio e il potere del livello.", "gruppo": "normale"})
 	if T["art"] != "chiuso":
 		for a in G[g]["art"]:
 			if a["carico"] and _art_usabile_ora(g, a["id"]):
 				l.append({"k": "art:" + a["id"], "n": Dati.ARTEFATTI[a["id"]]["n"], "d": Dati.pulito(Dati.ARTEFATTI[a["id"]]["testo"]), "gruppo": "art", "img": a["id"]})
+	if rw() and not T.get("sfida", false) and lim < 5 and not _sfidabili(g).is_empty():
+		l.append({"k": "normale:sfida", "n": "Sfida un eroe", "d": "Sfidi un eroe nella tua regione che ha almeno un Segnalino Gloria: se rifiuta ti cede una Gloria, se accetta combattete.", "gruppo": "normale"})
 	# benedizioni «in qualsiasi momento»
 	if ha_ben(g, "preghiera_battaglia") and int(G[g]["sac"]) > 0:
 		l.append({"k": "ben:preghiera_battaglia", "n": "Preghiera di battaglia", "d": "Sacrifichi 1 sacerdote e peschi 1 carta combattimento.", "gruppo": "ben"})
@@ -786,13 +850,19 @@ func perche_no(g: int, a: String, ignora_usata := false) -> String:
 		"preparazione":
 			return ""
 		"caccia":
+			if rw() and not mostri_in_gioco().is_empty() and (pos == "" or T.get("stanco", false) or _mostri_cacciabili(g).is_empty()):
+				return ""
+			if T.get("stanco", false):
+				return "il tuo eroe è stanco dopo l'impresa"
 			if pos == "":
-				return "il tuo eroe è in un'impresa"
+				return "il tuo eroe è fuori gioco" if str(G[g].get("fuori", "")) != "" else "il tuo eroe è in un'impresa"
 			if _mostri_cacciabili(g).is_empty():
 				return "nessun mostro cacciabile nella regione del tuo eroe"
 		"usurpazione":
 			if pos == "":
 				return "il tuo eroe è in un'impresa"
+			if rw() and _usurpa_forza(g):
+				return ""
 			if not G[g]["glorie"].has(Dati.terra(pos)):
 				return "ti serve la Gloria della %s" % Dati.TERRE[Dati.terra(pos)]["n"]
 			if ctrl(pos) == g and altri_in(pos, g).is_empty() and (riserva(g) == 0 or sfinge_in(pos)):
@@ -810,6 +880,8 @@ func perche_no(g: int, a: String, ignora_usata := false) -> String:
 			if not c:
 				return "non controlli città"
 		"marcia":
+			if T.get("stanco", false):
+				return "il tuo eroe è stanco dopo l'impresa"
 			var c := false
 			for r in R:
 				if op(r, g) - fort(r, g) > 0 and not mostri_in(r).has("medusa"):
@@ -817,6 +889,8 @@ func perche_no(g: int, a: String, ignora_usata := false) -> String:
 			if not c:
 				return "nessun esercito può marciare"
 		"monumento":
+			if rw() and G[g]["usate"].has("monumento"):
+				return "hai il segnalino su Costruisci Monumento: prima fai un'altra azione speciale"
 			return ""
 	return ""
 
@@ -840,6 +914,8 @@ func _santuari_liberi(g: int) -> Array:
 		if s is bool and not s:
 			continue
 		if R[r]["tempio"]:
+			continue
+		if rw() and mostri_in(r).has("pitone"):
 			continue
 		if str(s) != "delfi" and templi_fatti >= max_templi:
 			continue
@@ -887,6 +963,21 @@ func _art_usabile_ora(g: int, a: String) -> bool:
 			return not G[g]["usate"].is_empty()
 		"filo_arianna":
 			return not mostri_in_gioco().is_empty()
+		"aitne":
+			return pos != ""
+		"omphalos":
+			return R.has("focide") and altri_in("focide", g).is_empty() and riserva(g) > 0
+		"flauto_pan":
+			return true
+		"corona_sirena":
+			for r in regioni_di(g):
+				if citta(r) > 0:
+					return riserva(g) > 0
+			return false
+		"tentacolo":
+			return pos != "" and Dati.E.get("PORTI", []).has(pos)
+		"calice_elio":
+			return T.get("calice", "") == ""
 	return false
 
 func esegui(g: int, v: Dictionary) -> void:
@@ -902,16 +993,31 @@ func esegui(g: int, v: Dictionary) -> void:
 			match k:
 				"opliti":
 					T["opliti"] = true
+					T["lim"] = 4
 					await movimento_opliti(g)
 				"eroe":
 					T["eroe"] = true
+					T["lim"] = maxi(int(T.get("lim", 0)), 2)
 					await movimento_eroe(g)
 				"impresa":
 					T["eroe"] = true
+					T["lim"] = maxi(int(T.get("lim", 0)), 2)
 					await avanza_impresa(g)
 				"preghiera":
 					T["preghiera"] = true
+					T["lim"] = maxi(int(T.get("lim", 0)), 1)
 					await preghiera(g)
+				"cura":
+					T["eroe"] = true
+					T["lim"] = maxi(int(T.get("lim", 0)), 2)
+					var inf := Dati.ATTR.filter(func(a): return G[g]["inf"][a])
+					if not inf.is_empty():
+						G[g]["inf"][inf[0]] = false
+						nota("Cleito guarisce l'infortunio a %s." % Dati.NOMI_ATTR[inf[0]], "eroe")
+				"sfida":
+					T["sfida"] = true
+					T["lim"] = 5
+					await sfida_eroe(g)
 		"art":
 			await usa_artefatto(g, k)
 		"ben":
@@ -983,7 +1089,8 @@ func _mosse_opliti(g: int, arrivati: Dictionary) -> Array:
 	for r in R:
 		var liberi := op(r, g) - fort(r, g) - int(arrivati.get(r, 0))
 		if liberi > 0 and not mostri_in(r).has("medusa"):
-			for v in Dati.vicini(r):
+			var dest: Array = _destinazioni_rw(g, r) if rw() else Dati.vicini(r)
+			for v in dest:
 				if puo_entrare(g, v):
 					l.append({"da": r, "a": v, "max": liberi})
 		if ctrl(r) == g and citta(r) > 0 and fort(r, g) == 0 and liberi > 0:
@@ -991,6 +1098,35 @@ func _mosse_opliti(g: int, arrivati: Dictionary) -> Array:
 		if fort(r, g) > 0:
 			l.append({"da": r, "a": "fuori", "max": 1})
 	return l
+
+## Reworked: ogni oplita si muove fino alla Velocità dell'eroe, senza attraversare regioni nemiche
+## o neutrali con opliti nemici (ci si può però fermare)
+func _destinazioni_rw(g: int, da: String) -> Array:
+	var passi := attr(g, "velocita")
+	var visti := {da: 0}
+	var coda := [da]
+	var fuori := []
+	while not coda.is_empty():
+		var r: String = coda.pop_front()
+		var d: int = visti[r]
+		if d >= passi:
+			continue
+		if r != da and not _attraversabile(g, r):
+			continue
+		for v in Dati.vicini(r):
+			if not visti.has(v):
+				visti[v] = d + 1
+				coda.append(v)
+				fuori.append(v)
+	return fuori
+
+func _attraversabile(g: int, r: String) -> bool:
+	var c := ctrl(r)
+	if c >= 0 and c != g:
+		return false
+	if c == -1 and not altri_in(r, g).is_empty():
+		return false
+	return true
 
 func _chimera_entra(r: String, g: int) -> void:
 	if mostri_in(r).has("chimera") and MO["chimera"]["evol"].has("entra_uccide") and op(r, g) > 0:
@@ -1027,6 +1163,9 @@ func forza_esercito(g: int, nemico: int, r: String, att: bool, giocate: Array, e
 	if fort(r, g) > 0:
 		f += citta(r)
 		dett.append("città +%d" % citta(r))
+		if G[g]["eroe"] == "ettore":
+			f += fort(r, g)
+			dett.append("Ettore +%d" % fort(r, g))
 	var carte_val := 0
 	for c in giocate:
 		var x: Dictionary = Dati.COMBATTIMENTO[c]
@@ -1110,6 +1249,14 @@ func battaglia(att: int, dif: int, r: String, origine: String) -> void:
 			if await _sino(g, "freccia_apollo", "Usi la Freccia di Apollo (+2 in questa battaglia)?"):
 				usa_art(g, "freccia_apollo")
 				B["extra"][g] += 2
+		if ha_art_carico(g, "lancia_cenere") and await _sino(g, "lancia_cenere", "Usi la Lancia di cenere (+2 in questa battaglia)?"):
+			usa_art(g, "lancia_cenere")
+			B["extra"][g] += 2
+		if G[g]["tenute"].has("briseide") and G[g]["pos"] == r:
+			if await _sino(g, "briseide", "Scarti «Il rapimento di Briseide» per +3 in questa battaglia?"):
+				G[g]["tenute"].erase("briseide")
+				B["extra"][g] += 3
+				nota("%s scarta «Il rapimento di Briseide»: +3." % chi(g), "carta")
 		if ha_art_carico(g, "occhio_graie") and not G[g]["mano"].is_empty():
 			if await _sino(g, "occhio_graie", "Usi l'Occhio delle Graie per cambiare carte combattimento?"):
 				usa_art(g, "occhio_graie")
@@ -1143,6 +1290,8 @@ func battaglia(att: int, dif: int, r: String, origine: String) -> void:
 	var fa := forza_esercito(att, dif, r, true, B["giocate"][att], B["extra"][att])
 	var fd := forza_esercito(dif, att, r, false, B["giocate"][dif], B["extra"][dif])
 	var vince_att: bool = fa["f"] > fd["f"]
+	if B.has("ritirato"):
+		vince_att = int(B["ritirato"]) == dif
 	nota("Forza: %s %d (%s) contro %s %d (%s)." % [chi(att), fa["f"], ", ".join(fa["d"]), chi(dif), fd["f"], ", ".join(fd["d"])], "battaglia")
 	scena.emit("forze", {"r": r, "att": att, "dif": dif, "fa": fa, "fd": fd, "ga": B["giocate"][att], "gd": B["giocate"][dif]})
 	await pausa(1.4)
@@ -1236,6 +1385,22 @@ func _gioca_carta_battaglia(B: Dictionary, g: int) -> void:
 				await uccidi(r, nem, 1, "Raffica di giavellotti")
 		"rinforzi":
 			await _rinforzi(g, r, 99, "rinforzi")
+		"improvviso":
+			if B["giocate"][nem].is_empty() and B["giocate"][g].size() == 1:
+				B["extra"][g] += 4
+				nota("Attacco improvviso: è la prima carta della battaglia e vale 7.", "battaglia")
+		"carica_finale":
+			if g == B["att"]:
+				B["passato"][B["att"]] = true
+				B["passato"][B["dif"]] = true
+				nota("Carica finale: la battaglia finisce subito.", "battaglia")
+		"ritirata":
+			if await _sino(g, "ritirata_tattica", "Ritirata tattica: ti ritiri subito dalla battaglia senza perdite?"):
+				B["ritirato"] = g
+				B["passato"][B["att"]] = true
+				B["passato"][B["dif"]] = true
+				nota("%s si ritira con una ritirata tattica." % chi(g), "battaglia")
+				return
 	if ha_ben(g, "piano") and int(G[g]["sac"]) > 0:
 		if await _sino(g, "piano", "Piano perfetto: sacrifichi 1 sacerdote per +3 alla carta appena giocata?"):
 			G[g]["sac"] -= 1
@@ -1275,7 +1440,10 @@ func _esito_battaglia(B: Dictionary, vince_att: bool) -> void:
 	for c in B["giocate"][vin]:
 		if Dati.COMBATTIMENTO[c]["eff"] == "accerchiamento":
 			accerchia = true
-	morti[per] += 3 if accerchia else 1
+	if B.has("ritirato"):
+		morti[per] = 0
+	else:
+		morti[per] += 3 if accerchia else 1
 	for g in [att, dif]:
 		if morti[g] > 0 and op(r, g) > 0:
 			await uccidi(r, g, morti[g], "perdite in battaglia")
@@ -1294,6 +1462,11 @@ func _esito_battaglia(B: Dictionary, vince_att: bool) -> void:
 			prendi_controllo(r, att)
 		else:
 			nota("Vittoria di Pirro: %s non ha più opliti in %s e non ne prende il controllo." % [chi(att), Dati.nome(r)], "battaglia")
+	for c in B["giocate"][vin]:
+		if Dati.COMBATTIMENTO[c]["eff"] == "offerte" and (R[r]["tempio"] or (santuario(r) != null and str(santuario(r)) != "")):
+			if dai_sacerdote(vin) > 0:
+				nota("Offerte agli dei: %s prende 1 sacerdote." % chi(vin), "ben")
+			break
 	if ha_ben(vin, "dono_atena"):
 		if dai_sacerdote(vin) > 0:
 			nota("Dono di Atena: %s prende 1 sacerdote." % chi(vin), "ben")
@@ -1385,6 +1558,12 @@ func requisiti_ok(g: int, gr: Dictionary) -> bool:
 				if G[g]["mano"].size() < v: return false
 			"infortuni":
 				if 3 - infortuni(g) < v: return false
+			"B":
+				if G[g]["ben"].size() < v: return false
+			"S":
+				if attr(g, "comando") + attr(g, "forza") + attr(g, "velocita") < v: return false
+			"G":
+				if G[g]["glorie"].size() < v: return false
 	return true
 
 func testo_gradino(gr: Dictionary) -> String:
@@ -1402,7 +1581,10 @@ func testo_gradino(gr: Dictionary) -> String:
 			"A": l.append("%d artefatt%s" % [v, "o" if v == 1 else "i"])
 			"scarta": l.append("scarta %d cart%s" % [v, "a" if v == 1 else "e"])
 			"sacrifica": l.append("sacrifica %d sacerdot%s" % [v, "e" if v == 1 else "i"])
-			"infortuni": l.append("subisci %d infortuni" % v)
+			"infortuni": l.append("subisci %d infortun%s" % [v, "io" if v == 1 else "i"])
+			"B": l.append("%d benedizion%s" % [v, "e" if v == 1 else "i"])
+			"S": l.append("somma degli attributi %d" % v)
+			"G": l.append("%d Segnal%s Gloria" % [v, "ino" if v == 1 else "ini"])
 	return ", ".join(l)
 
 func impresa_in(r: String) -> String:
@@ -1479,6 +1661,8 @@ func completa_impresa(g: int) -> void:
 	slot_imprese.erase(q)
 	annuncio.emit("Impresa compiuta!", "%s: %s" % [eroe_nome(g), Dati.IMPRESE[q]["n"]])
 	nota("%s compie l'impresa «%s»!" % [eroe_nome(g), Dati.IMPRESE[q]["n"]], "impresa")
+	if rw() and turno_di == g:
+		T["stanco"] = true
 	scena.emit("carta", {"img": q, "g": g, "t": Dati.IMPRESE[q]["n"]})
 	colpo.emit(reg, "gloria")
 	# chi era sulla stessa impresa torna sul tabellone
@@ -1496,7 +1680,39 @@ func completa_impresa(g: int) -> void:
 	cambiato.emit()
 
 func premio_impresa(g: int, q: String) -> void:
+	if rw() and Dati.IMPRESE[q].get("tieni", false) and not ["atlante", "stalle"].has(q):
+		nota("%s tiene la carta «%s»." % [chi(g), Dati.IMPRESE[q]["n"]], "carta")
+		return
 	match q:
+		"persefone":
+			var opz := []
+			for m in MON:
+				for liv in range(2, 6):
+					opz.append({"k": "%s:%d" % [m, liv], "n": "%s, livello %d: %s" % [Dati.MONUMENTI[m]["n"], liv, Dati.pulito(Dati.MONUMENTI[m]["poteri"][liv - 1])]})
+			var v = str(await chiedi(g, {"tipo": "scelta", "cosa": "persefone", "t": "Salvare Persefone: quale livello di monumento usi?", "opz": opz}))
+			var p := v.split(":")
+			if p.size() == 2 and MON.has(p[0]):
+				await potere_monumento(g, p[0], int(p[1]))
+		"andromeda":
+			var regs := []
+			for r in R:
+				if ctrl(r) == -1 and popolazione(r, g) <= 3 and r != "troia":
+					regs.append(r)
+			if not regs.is_empty():
+				var v = await chiedi(g, {"tipo": "regione", "cosa": "recluta", "regioni": regs, "t": "Andromeda: quale regione neutrale prendi (e ci recluti 2 opliti)?"})
+				if not regs.has(v):
+					v = regs[0]
+				R[v]["ctrl"] = g
+				colpo.emit(v, "controllo")
+				nota("%s prende il controllo di %s." % [chi(g), Dati.nome(v)], "controllo")
+				await recluta(g, v, 2, false)
+		"tindaro":
+			for h in n():
+				if h != g and op("laconia", h) > 0:
+					await ritirata(h, "laconia", [])
+			R["laconia"]["ctrl"] = g
+			colpo.emit("laconia", "controllo")
+			nota("%s prende il controllo della Laconia." % chi(g), "controllo")
 		"amazzoni":
 			alza(g, "forza")
 			await pesca_c(g, 2)
@@ -1658,6 +1874,8 @@ func azione_speciale(g: int, a: String) -> void:
 		G[g]["lotta"] = true
 		await infortunio(g, "Lotta estenuante")
 	elif a != "monumento":
+		if rw():
+			G[g]["usate"].erase("monumento")
 		G[g]["usate"][a] = true
 	T["fatte"] += 1
 	nota("%s sceglie l'azione speciale «%s»." % [chi(g), Dati.AZIONI[a]["n"]], "speciale")
@@ -1668,7 +1886,10 @@ func azione_speciale(g: int, a: String) -> void:
 		"preparazione":
 			await preparazione(g)
 		"caccia":
-			await caccia(g)
+			if rw():
+				await _caccia_o_attiva(g)
+			else:
+				await caccia(g)
 		"usurpazione":
 			await usurpazione(g)
 		"tempio":
@@ -1756,8 +1977,41 @@ func infortunio(g: int, perche := "") -> bool:
 	cambiato.emit()
 	return true
 
+## Reworked: con Forza maggiore della Popolazione si prende una regione neutrale senza altri eroi
+func _usurpa_forza(g: int) -> bool:
+	var r: String = G[g]["pos"]
+	if r == "" or ctrl(r) != -1 or r == "troia":
+		return false
+	if eroi_in(r).size() > 1:
+		return false
+	return attr(g, "forza") > popolazione(r, g)
+
+func _caccia_o_attiva(g: int) -> void:
+	var puo_cacciare: bool = G[g]["pos"] != "" and not T.get("stanco", false) and not _mostri_cacciabili(g).is_empty()
+	var mm := mostri_in_gioco()
+	var v := "caccia"
+	if not mm.is_empty():
+		var opz := []
+		if puo_cacciare:
+			opz.append({"k": "caccia", "n": "Caccia un mostro nella tua regione"})
+		for m in mm:
+			opz.append({"k": m, "n": "Attiva %s (in %s)" % [Dati.MOSTRI[m]["n"], Dati.nome(MO[m]["reg"])]})
+		v = str(await chiedi(g, {"tipo": "scelta", "cosa": "caccia_attiva", "t": "Caccia: cacci un mostro oppure ne attivi uno sulla mappa?", "opz": opz}))
+	if v == "caccia" and puo_cacciare:
+		await caccia(g)
+	elif mm.has(v):
+		nota("%s attiva %s." % [chi(g), Dati.MOSTRI[v]["n"]], "mostro")
+		await attiva_mostro(g, v)
+	elif puo_cacciare:
+		await caccia(g)
+
 func usurpazione(g: int) -> void:
 	var r: String = G[g]["pos"]
+	if rw() and not G[g]["glorie"].has(Dati.terra(r)) and _usurpa_forza(g):
+		prendi_controllo(r, g)
+		nota("%s prende %s con la sua Forza (%d contro popolazione %d)." % [eroe_nome(g), Dati.nome(r), attr(g, "forza"), popolazione(r, g)], "ctrl")
+		colpo.emit(r, "controllo")
+		return
 	var nemici := altri_in(r, g)
 	for h in nemici:
 		nota("%s deve ritirarsi da %s senza perdite." % [chi(h), Dati.nome(r)], "muovi")
@@ -1794,12 +2048,16 @@ func costruisci_tempio(g: int) -> void:
 	if delfi:
 		await oracolo(g)
 	elif carta_tempio["scelte"].has(float(templi_fatti)) or carta_tempio["scelte"].has(templi_fatti):
-		await scelta_benedizioni(g)
+		if not rw() or scelte_ben < int(Dati.E["MAX_SCELTE_BENEDIZIONI"]):
+			await scelta_benedizioni(g)
 	if ha_ben(g, "tempio_ermes"):
 		T["speciali"] += 1
 		nota("Tempio di Ermes: %s fa subito un'altra azione speciale." % chi(g), "ben")
 
 func oracolo(g: int) -> void:
+	if rw():
+		await _oracolo_rw(g)
+		return
 	nota("Oracolo di Delfi: %s" % Dati.pulito(carta_tempio["testo"]), "tempio")
 	match carta_tempio["oracolo"]:
 		"artefatti":
@@ -1821,6 +2079,9 @@ func oracolo(g: int) -> void:
 			await pesca_c(g, maxi(0, limite_mano(g) - G[g]["mano"].size()), false)
 
 func scelta_benedizioni(g: int) -> void:
+	if rw():
+		await _scelta_benedizioni_rw(g)
+		return
 	var carte := []
 	for i in n() + 1:
 		if mazzo_ben.is_empty():
@@ -1945,6 +2206,9 @@ func _marcia_da(g: int, da: String, dest: Array) -> void:
 		await recluta(g, da, 2)
 
 func costruisci_monumento(g: int) -> void:
+	if rw():
+		await _costruisci_monumento_rw(g)
+		return
 	# due giocatori: prima si può rifare un'azione speciale già usata
 	if n() == 2 and not G[g]["usate"].is_empty():
 		var opz := [{"k": "no", "n": "No, costruisco e basta"}]
@@ -2095,7 +2359,76 @@ func attacco_regione(g: int, m: String) -> void:
 			if c >= 0 and int(G[c]["sac"]) > 0:
 				G[c]["sac"] -= 1
 				nota("%s sacrifica un sacerdote al Minotauro." % chi(c), "mostro")
+		_:
+			await _attacco_regione_nuovi(g, m, r)
 	cambiato.emit()
+
+func _uccide(m: String) -> int:
+	return 2 if MO[m]["evol"].has("uccide_due") else 1
+
+func _attacco_regione_nuovi(g: int, m: String, r: String) -> void:
+	var terra: Array = []
+	if Dati.REGIONI[r].has("terra"):
+		terra = Dati.TERRE[Dati.terra(r)]["r"].filter(func(x): return Dati.REGIONI.has(x))
+	else:
+		terra = [r]
+	match m:
+		"ceto":
+			var porti := []
+			for x in Dati.E["PORTI"]:
+				var pr: String = x if x is String else str(x.get("r", ""))
+				if R.has(pr) and not R[pr]["op"].is_empty():
+					porti.append(pr)
+			for i in mini(3, porti.size()):
+				await uccidi_in(porti[i], _uccide(m), g, "Ceto")
+		"chirone":
+			if ferite_coperte(m) > 0:
+				for x in terra:
+					await uccidi_in(x, _uccide(m), g, "Chirone")
+			else:
+				for x in terra:
+					for h in eroi_in(x):
+						var inf := Dati.ATTR.filter(func(a): return G[h]["inf"][a])
+						if not inf.is_empty():
+							G[h]["inf"][inf[0]] = false
+							nota("Chirone guarisce un infortunio di %s." % eroe_nome(h), "mostro")
+		"sirena":
+			await uccidi_in(r, 2, g, "Sirena")
+		"talos":
+			var con := terra.filter(func(x): return not R[x]["op"].is_empty())
+			if not con.is_empty():
+				var v = con[0]
+				if con.size() > 1:
+					v = await chiedi(g, {"tipo": "regione", "cosa": "mostro", "m": m, "regioni": con, "t": "Talos: in quale regione della Terra uccide 1 oplita?"})
+					if not con.has(v):
+						v = con[0]
+				await uccidi_in(v, 1, g, "Talos")
+		"satiro":
+			await uccidi_in(r, 1, g, "Satiro")
+			if R[r]["ctrl"] >= 0:
+				nota("Il Satiro toglie il controllo di %s." % Dati.nome(r), "mostro")
+				R[r]["ctrl"] = -1
+		"aracne":
+			for x in terra:
+				await uccidi_in(x, 1, g, "Aracne")
+		"tifone":
+			var tot := 0
+			for h in R[r]["op"]:
+				tot += int(R[r]["op"][h])
+			await uccidi_in(r, int(ceil(tot / 2.0)), g, "Tifone")
+		"pitone":
+			await uccidi_in(r, 1, g, "Pitone")
+			var sant := []
+			for x in R:
+				if santuario(x) != null and str(santuario(x)) != "" and not R[x]["tempio"] and x != r:
+					sant.append(x)
+			if not sant.is_empty():
+				var v = await chiedi(g, {"tipo": "regione", "cosa": "mostro", "m": m, "regioni": sant, "da": r, "t": "Dove si sposta Pitone (regione con santuario senza tempio)?"})
+				if not sant.has(v):
+					v = sant[0]
+				_sposta_mostro(m, v)
+		_:
+			await uccidi_in(r, _uccide(m), g, Dati.MOSTRI[m]["n"])
 
 func fase_eventi(g: int) -> void:
 	annuncio.emit("Fase degli Eventi", "")
@@ -2222,6 +2555,10 @@ func caccia(g: int, scelto := "") -> void:
 			scarta_c(g, c)
 			await _ferita_libera(C)
 	cambiato.emit()
+	if rw():
+		C["rw"] = true
+		await _caccia_rw(C)
+		return
 	while C["esito"] == "":
 		if ferite_scoperte(m).is_empty():
 			C["esito"] = "successo"
@@ -2322,6 +2659,18 @@ func _attacco_eroe(C: Dictionary) -> int:
 		scena.emit("ferita", {"m": m, "i": scelto["i"]})
 		cambiato.emit()
 		await pausa(0.4)
+		if G[g]["tenute"].has("graie"):
+			var lib := []
+			for i in MO[m]["ferite"].size():
+				if int(MO[m]["ferite"][i][2]) == -1:
+					lib.append(i)
+			if not lib.is_empty() and await _sino(g, "graie", "Scarti «Le Graie» per infliggere subito un'altra ferita di qualsiasi tipo?"):
+				G[g]["tenute"].erase("graie")
+				MO[m]["ferite"][lib[0]][2] = g
+				C["inflitte"].append(int(lib[0]))
+				fatte += 1
+				nota("%s scarta «Le Graie»: un'altra ferita a %s." % [eroe_nome(g), Dati.MOSTRI[m]["n"]], "caccia")
+				scena.emit("ferita", {"m": m, "i": lib[0]})
 	return fatte
 
 func forza_attacco(C: Dictionary, a: String) -> int:
@@ -2346,6 +2695,8 @@ func forza_attacco(C: Dictionary, a: String) -> int:
 		f += 2
 	if MO[m]["evol"].has("primo_attacco") and C["primo"]:
 		f += 3
+	if MO.has("tifone") and MO["tifone"]["reg"] != "" and MO["tifone"]["evol"].has("attacchi_tutti_piu1"):
+		f += 1
 	return f
 
 func _attacco_mostro(C: Dictionary) -> void:
@@ -2353,7 +2704,7 @@ func _attacco_mostro(C: Dictionary) -> void:
 	var m: String = C["m"]
 	var sx := (g + 1) % n()
 	var due := []
-	for i in 2:
+	for i in (3 if MO[m]["evol"].has("tre_attacchi") else 2):
 		_rimescola(mazzo_a, scarti_a)
 		if not mazzo_a.is_empty():
 			due.append(mazzo_a.pop_back())
@@ -2364,7 +2715,11 @@ func _attacco_mostro(C: Dictionary) -> void:
 		var opz := []
 		for x in due:
 			opz.append({"k": x, "n": "%s (%d)" % [Dati.ATTACCHI[x]["nome"], forza_attacco(C, x)], "img": x, "d": Dati.pulito(Dati.ATTACCHI[x]["testo"])})
-		var scelto = await chiedi(sx if sx != g else g, {"tipo": "scelta", "cosa": "attacco_mostro", "carte": true, "m": m, "contro": g,
+		var chi_sceglie := sx if sx != g else g
+		if ha_art_carico(g, "bastone_tiresia") and await _sino(g, "bastone_tiresia", "Usi il Bastone di Tiresia per scegliere tu la carta attacco del mostro?"):
+			usa_art(g, "bastone_tiresia")
+			chi_sceglie = g
+		var scelto = await chiedi(chi_sceglie, {"tipo": "scelta", "cosa": "attacco_mostro", "carte": true, "m": m, "contro": g,
 			"t": "Sei il giocatore a sinistra: scegli l'attacco di %s contro %s." % [Dati.MOSTRI[m]["n"], eroe_nome(g)], "opz": opz})
 		if due.has(scelto):
 			a = scelto
@@ -2406,14 +2761,16 @@ func _attacco_mostro(C: Dictionary) -> void:
 				await pesca_c(g, 1, false)
 			else:
 				nota("%s si difende (%d contro %d)." % [eroe_nome(g), tot, f], "caccia")
-				await pesca_c(g, 2, false)
+				C["difeso"] = true
+				if not C.get("rw", false):
+					await pesca_c(g, 2, false)
 	if not difeso:
 		nota("%s non si difende." % eroe_nome(g), "caccia")
 		await _effetto_attacco(C, a)
 		if C["esito"] == "" and MO[m]["evol"].has("primo_attacco") and primo:
 			nota("Cerbero: l'attacco non parato chiude la caccia.", "caccia")
 			C["esito"] = "fallita"
-		if C["esito"] == "":
+		if C["esito"] == "" and not C.get("rw", false):
 			await pesca_c(g, 1, false)
 	cambiato.emit()
 
@@ -2509,6 +2866,81 @@ func _attacco_speciale(C: Dictionary) -> void:
 		"minotauro":
 			await _inf_caccia(C, 2)
 			await _riduci_mano(g, G[g]["mano"].size() / 2)
+		"ceto":
+			await _inf_caccia(C, 2)
+			await _riduci_mano(g, G[g]["mano"].size() / 2)
+		"chirone":
+			await _inf_caccia(C)
+			if not G[g]["art"].is_empty():
+				var opz := []
+				for a in G[g]["art"]:
+					opz.append({"k": a["id"], "n": Dati.ARTEFATTI[a["id"]]["n"], "img": a["id"]})
+				var v = await chiedi(g, {"tipo": "scelta", "cosa": "scarta_art", "t": "Chirone: quale artefatto scarti?", "opz": opz})
+				for a in G[g]["art"]:
+					if a["id"] == v:
+						G[g]["art"].erase(a)
+						nota("%s scarta l'artefatto «%s»." % [chi(g), Dati.ARTEFATTI[v]["n"]], "caccia")
+						break
+		"sirena", "aracne":
+			C["esito"] = "fallita"
+			var torna := "eubea" if m == "sirena" else str(MO[m]["reg"])
+			G[g]["fuori"] = torna
+			var da: String = G[g]["pos"]
+			G[g]["pos"] = ""
+			eroe_mosso.emit(g, da, "")
+			nota("%s finisce sulla plancia di %s: è fuori gioco fino al prossimo Costruisci Monumento." % [eroe_nome(g), Dati.MOSTRI[m]["n"]], "caccia")
+		"talos":
+			C["esito"] = "fallita"
+			var mc := (g + 1) % n()
+			var sani := Dati.ATTR.filter(func(a): return not G[g]["inf"][a])
+			if not sani.is_empty():
+				var opz := []
+				for a in sani:
+					opz.append({"k": a, "n": Dati.NOMI_ATTR[a]})
+				var v = await chiedi(mc, {"tipo": "scelta", "cosa": "talos_inf", "t": "Talos: quale attributo di %s viene infortunato?" % eroe_nome(g), "opz": opz})
+				if not sani.has(v):
+					v = sani[0]
+				G[g]["inf"][v] = true
+				nota("%s subisce un infortunio a %s (Talos)." % [eroe_nome(g), Dati.NOMI_ATTR[v]], "ferita")
+			for i in range(C["inflitte"].size() - 1, -1, -1):
+				var fi: int = C["inflitte"][i]
+				if MO[m]["ferite"][fi][0] != "mazza":
+					MO[m]["ferite"][fi][2] = -1
+					C["inflitte"].remove_at(i)
+					nota("Talos guarisce una ferita.", "caccia")
+					break
+		"satiro":
+			C["esito"] = "fallita"
+			var mc := (g + 1) % n()
+			var regs: Array = Dati.REGIONI.keys()
+			var v = await chiedi(mc, {"tipo": "regione", "cosa": "satiro", "regioni": regs, "t": "Satiro: in quale regione metti %s?" % eroe_nome(g)})
+			if regs.has(v):
+				var da: String = G[g]["pos"]
+				G[g]["pos"] = v
+				eroe_mosso.emit(g, da, v)
+				nota("Il Satiro porta %s in %s." % [eroe_nome(g), Dati.nome(v)], "caccia")
+		"tifone":
+			if not G[g]["ben"].is_empty():
+				var opz := []
+				for b in G[g]["ben"]:
+					opz.append({"k": b, "n": Dati.BENEDIZIONI[b]["n"], "img": b})
+				var v = await chiedi(g, {"tipo": "scelta", "cosa": "scarta_ben", "t": "Tifone: quale benedizione scarti?", "opz": opz})
+				if not G[g]["ben"].has(v):
+					v = G[g]["ben"][0]
+				G[g]["ben"].erase(v)
+				nota("%s perde la benedizione «%s»." % [chi(g), Dati.BENEDIZIONI[v]["n"]], "caccia")
+			var opz2 := []
+			for a in Dati.ATTR:
+				if base(g, a) > 1:
+					opz2.append({"k": a, "n": "%s (%d)" % [Dati.NOMI_ATTR[a], base(g, a)]})
+			if not opz2.is_empty():
+				var v = await chiedi(g, {"tipo": "scelta", "cosa": "perdi_attr", "t": "Tifone: quale attributo perdi?", "opz": opz2})
+				if Dati.ATTR.has(v):
+					alza(g, v, -1)
+		"pitone":
+			await _inf_caccia(C)
+			if attr(g, "forza") < 4:
+				C["esito"] = "fallita"
 	cambiato.emit()
 
 func _premi_caccia(C: Dictionary, successo: bool) -> void:
@@ -2527,8 +2959,9 @@ func _premi_caccia(C: Dictionary, successo: bool) -> void:
 	if successo:
 		var r: String = MO[m]["reg"]
 		await uccidi_mostro(g, m)
-		var art: String = Dati.MOSTRI[m]["premio"]
-		opz.append({"k": "mostro", "n": "Artefatto del mostro: %s" % Dati.ARTEFATTI[art]["n"], "img": art})
+		var art: String = str(Dati.MOSTRI[m].get("premio", ""))
+		if Dati.ARTEFATTI.has(art):
+			opz.append({"k": "mostro", "n": "Artefatto del mostro: %s" % Dati.ARTEFATTI[art]["n"], "img": art})
 	if p_sac and sacerdoti_tot(g) < MAX_SACERDOTI:
 		opz.append({"k": "sac", "n": "1 sacerdote"})
 	if p_art and not mazzo_art.is_empty():
@@ -2556,6 +2989,58 @@ func usa_artefatto(g: int, a: String) -> void:
 		return
 	var pos: String = G[g]["pos"]
 	match a:
+		"aitne":
+			usa_art(g, a)
+			for r in Dati.TERRE[Dati.terra(pos)]["r"]:
+				if R.has(r):
+					for h in n():
+						if h != g and op(r, h) > 0:
+							await uccidi(r, h, 1, "Aitne")
+			return
+		"omphalos":
+			usa_art(g, a)
+			await recluta(g, "focide", 2)
+			return
+		"flauto_pan":
+			var opz := []
+			for h in n():
+				if G[h]["pos"] != "":
+					opz.append({"k": str(h), "n": eroe_nome(h)})
+			var v = await chiedi(g, {"tipo": "scelta", "cosa": "flauto", "t": "Flauto di Pan: quale eroe muovi di una regione?", "opz": opz})
+			var h := int(v) if str(v).is_valid_int() else g
+			var regs := Dati.vicini(G[h]["pos"])
+			var r = await chiedi(g, {"tipo": "regione", "cosa": "eroe", "regioni": regs, "t": "Dove va %s?" % eroe_nome(h)})
+			if regs.has(r):
+				usa_art(g, a)
+				var da: String = G[h]["pos"]
+				G[h]["pos"] = r
+				eroe_mosso.emit(h, da, r)
+				nota("Flauto di Pan: %s va in %s." % [eroe_nome(h), Dati.nome(r)], "eroe")
+			return
+		"corona_sirena":
+			usa_art(g, a)
+			for r in regioni_di(g):
+				if citta(r) > 0:
+					await recluta(g, r, 1)
+			return
+		"tentacolo":
+			usa_art(g, a)
+			for h in altri_in(pos, g):
+				await ritirata(h, pos, [])
+			R[pos]["ctrl"] = g
+			colpo.emit(pos, "controllo")
+			await recluta(g, pos, 1)
+			return
+		"calice_elio":
+			var opz := []
+			for x in Dati.ATTR:
+				opz.append({"k": x, "n": "%s (%d)" % [Dati.NOMI_ATTR[x], attr(g, x)]})
+			var v = await chiedi(g, {"tipo": "scelta", "cosa": "calice", "t": "Calice d'oro di Elio: quale attributo aumenta di 1 per questo turno?", "opz": opz})
+			if Dati.ATTR.has(v):
+				usa_art(g, a)
+				T["calice"] = v
+				nota("Calice d'oro di Elio: %s +1 per questo turno." % Dati.NOMI_ATTR[v], "art")
+			return
 		"tuono":
 			var opz := []
 			for m in mostri_in_gioco():
@@ -2736,10 +3221,828 @@ func usa_benedizione(g: int, b: String) -> void:
 	cambiato.emit()
 
 # ------------------------------------------------------------------ fotografia dello stato (salvataggi e online)
+# ================================================================== regole «Reworked» (opzionali)
+func rw() -> bool:
+	return bool(regole.get("reworked", false))
+
+func opzione(k: String) -> bool:
+	return bool(regole.get(k, false))
+
+func livello_mostro(m: String) -> int:
+	for l in [1, 2, 3]:
+		if Dati.E["LIVELLI_MOSTRI"][str(l)].has(m):
+			return l
+	return 1
+
+## preparazione con le regole Reworked: imprese segrete, mostri a livelli, carte scoperte, nuove carte Tempio
+func _prepara_rw() -> void:
+	# niente mostri dalla preparazione base
+	for m in MO:
+		MO[m]["reg"] = ""
+	mazzo_e = []
+	scarti_e = []
+	# imprese: giocatori + 1, 3 sul tabellone, le altre restano segrete
+	var qs: Array = Dati.IMPRESE.keys()
+	_mescola(qs)
+	mazzo_q = qs.slice(0, n() + 1)
+	slot_imprese = []
+	while slot_imprese.size() < 3 and not mazzo_q.is_empty():
+		slot_imprese.append(mazzo_q.pop_back())
+	# mostri: 2 per livello (3 con 5-6 giocatori)
+	pile_mostri = {}
+	var scelti := []
+	for l in [1, 2, 3]:
+		var cand: Array = Dati.E["LIVELLI_MOSTRI"][str(l)].duplicate()
+		cand = cand.filter(func(m): return Dati.MOSTRI.has(m))
+		if not opzione("porti"):
+			cand.erase("sirena")
+			cand.erase("ceto")
+		if not opzione("chirone"):
+			cand.erase("chirone")
+		if n() >= 5:
+			cand.erase("talos")
+		_mescola(cand)
+		var k := 3 if n() >= 5 else 2
+		pile_mostri[str(l)] = cand.slice(0, k)
+		scelti.append_array(pile_mostri[str(l)])
+	if n() >= 5 and Dati.MOSTRI.has("talos"):
+		scelti.append("talos")
+	for m in MO.keys():
+		if not scelti.has(m):
+			MO.erase(m)
+	# mazzo degli eventi: solo le regioni in gioco; le evoluzioni entrano dopo i primi piazzamenti
+	mazzo_ev = []
+	for e in Dati.E["EVENTI_REWORKED"]:
+		if Dati.REGIONI.has(e["regione"]):
+			mazzo_ev.append(e["id"])
+	_mescola(mazzo_ev)
+	ev_scoperti = []
+	# carte scoperte: 2 combattimento, 2 artefatti neutrali
+	scop_c = []
+	scop_art = []
+	_riempi_scoperte()
+	# benedizioni: un mazzo per dio, 2 scoperte con 4+ giocatori (1 con meno)
+	mazzi_ben = {}
+	scop_ben = {}
+	for b in Dati.BENEDIZIONI:
+		var d: String = Dati.BENEDIZIONI[b]["dio"]
+		if not dei_in_gioco().has(d):
+			continue
+		if not mazzi_ben.has(d):
+			mazzi_ben[d] = []
+		mazzi_ben[d].append(b)
+	for d in mazzi_ben:
+		_mescola(mazzi_ben[d])
+		scop_ben[d] = []
+	_riempi_benedizioni()
+	mazzo_ben = []
+	scelte_ben = 0
+	var tr: Array = Dati.E["TEMPLI_REWORKED"]
+	carta_tempio = tr[rng.randi_range(0, tr.size() - 1)].duplicate(true)
+	carta_tempio["reworked"] = true
+	var po: Array = Dati.E["PREMI_ORACOLO"]
+	premio_oracolo = po[rng.randi_range(0, po.size() - 1)]
+	max_templi = 8
+
+func dei_in_gioco() -> Array:
+	return MON.keys()
+
+func _riempi_scoperte() -> void:
+	while scop_c.size() < 2:
+		_rimescola(mazzo_c, scarti_c)
+		if mazzo_c.is_empty():
+			break
+		scop_c.append(mazzo_c.pop_back())
+	while scop_art.size() < 2 and not mazzo_art.is_empty():
+		scop_art.append(mazzo_art.pop_back())
+
+func _riempi_benedizioni() -> void:
+	var k := 2 if n() >= 4 else 1
+	for d in scop_ben:
+		while scop_ben[d].size() < k and not mazzi_ben[d].is_empty():
+			scop_ben[d].append({"id": mazzi_ben[d].pop_back(), "cubo": false})
+
+## i primi mostri: si pescano tanti eventi quanti i giocatori, poi le evoluzioni entrano nel mazzo
+func _piazza_mostri_iniziali_rw() -> void:
+	var usati := []
+	for i in n():
+		if mazzo_ev.is_empty():
+			break
+		var e: String = mazzo_ev.pop_back()
+		usati.append(e)
+		_piazza_da_evento(e)
+		cambiato.emit()
+		await pausa(0.5)
+	mazzo_ev.append_array(usati)
+	for e in Dati.EVENTI_MOSTRO:
+		if MO.has(Dati.EVENTI_MOSTRO[e]["mostro"]):
+			mazzo_ev.append(e)
+	_mescola(mazzo_ev)
+	_scopri_eventi()
+
+func _evento_rw(id: String) -> Dictionary:
+	for e in Dati.E["EVENTI_REWORKED"]:
+		if e["id"] == id:
+			return e
+	return {}
+
+## mette sul tabellone il primo mostro disponibile del livello indicato dall'evento
+func _piazza_da_evento(id: String) -> String:
+	var e := _evento_rw(id)
+	if e.is_empty():
+		return ""
+	var l := str(int(e["piazza"]))
+	var pila: Array = pile_mostri.get(l, [])
+	for m in pila:
+		if MO.has(m) and MO[m]["reg"] == "" and not MO[m]["ucciso"]:
+			var r: String = e["regione"]
+			MO[m]["reg"] = r
+			storia.append({"t": "mo", "m": m, "da": "", "a": r})
+			annuncio.emit("Appare %s!" % Dati.MOSTRI[m]["n"], Dati.nome(r))
+			nota("Appare %s in %s!" % [Dati.MOSTRI[m]["n"], Dati.nome(r)], "mostro")
+			mostro_mosso.emit(m, "", r)
+			colpo.emit(r, "mostro")
+			return m
+	nota("Evento in %s: nessun mostro di livello %s disponibile." % [Dati.nome(e["regione"]), l])
+	return ""
+
+func _evolvi(e: String) -> void:
+	var x: Dictionary = Dati.EVENTI_MOSTRO[e]
+	var m: String = x["mostro"]
+	if not MO.has(m) or MO[m]["ucciso"]:
+		return
+	var ev: Dictionary = x["evolve"]
+	if ev.has("ferite"):
+		for f in ev["ferite"]:
+			MO[m]["ferite"].append([f, "", -1])
+		nota("%s si evolve: %d ferit%s in più da infliggere." % [Dati.MOSTRI[m]["n"], ev["ferite"].size(), "a" if ev["ferite"].size() == 1 else "e"], "mostro")
+	elif not MO[m]["evol"].has(ev["regola"]):
+		MO[m]["evol"].append(ev["regola"])
+		nota("%s si evolve: %s" % [Dati.MOSTRI[m]["n"], Dati.pulito(x["testo"])], "mostro")
+	annuncio.emit("%s si evolve!" % Dati.MOSTRI[m]["n"], "")
+	if MO[m]["reg"] != "":
+		colpo.emit(MO[m]["reg"], "mostro")
+
+## 2 eventi scoperti accanto al mazzo (le evoluzioni pescate si applicano subito)
+func _scopri_eventi() -> void:
+	var giri := 0
+	while ev_scoperti.size() < 2 and giri < 60:
+		giri += 1
+		if mazzo_ev.is_empty():
+			break
+		var e: String = mazzo_ev.pop_back()
+		if Dati.EVENTI_MOSTRO.has(e):
+			_evolvi(e)
+		else:
+			ev_scoperti.append(e)
+
+## fase degli eventi Reworked (dentro Costruisci Monumento): un evento scoperto o dal mazzo, piazza e attiva i mostri
+func _fase_eventi_rw(g: int) -> void:
+	annuncio.emit("Evento", chi(g))
+	await pausa(0.4)
+	var e := ""
+	var opz := []
+	for x in ev_scoperti:
+		var ev := _evento_rw(x)
+		opz.append({"k": x, "n": "%s: mostro di livello %s, attiva %s e %s" % [Dati.nome(ev["regione"]), _rom(int(ev["piazza"])), _rom(int(ev["attiva"][0])), _rom(int(ev["attiva"][1]))]})
+	if not mazzo_ev.is_empty():
+		opz.append({"k": "mazzo", "n": "Pesca dal mazzo degli eventi"})
+	if opz.is_empty():
+		return
+	var v = await chiedi(g, {"tipo": "scelta", "cosa": "evento", "t": "Costruisci Monumento: quale evento giochi?", "opz": opz})
+	if ev_scoperti.has(v):
+		e = v
+		ev_scoperti.erase(v)
+	else:
+		for i in 60:
+			if mazzo_ev.is_empty():
+				break
+			var x: String = mazzo_ev.pop_back()
+			if Dati.EVENTI_MOSTRO.has(x):
+				scena.emit("carta", {"img": x, "g": -1, "t": "Evoluzione"})
+				_evolvi(x)
+				await pausa(0.8)
+				continue
+			e = x
+			break
+	if e == "":
+		return
+	var ev := _evento_rw(e)
+	scena.emit("carta", {"img": e, "g": -1, "t": "Evento"})
+	nota("Evento: %s (piazza livello %s, attiva %s e poi %s)." % [Dati.nome(ev["regione"]), _rom(int(ev["piazza"])), _rom(int(ev["attiva"][0])), _rom(int(ev["attiva"][1]))], "mostro")
+	await pausa(0.8)
+	_piazza_da_evento(e)
+	cambiato.emit()
+	await pausa(0.5)
+	mazzo_ev.insert(0, e)
+	if regole.get("salta_attivazione", false):
+		regole.erase("salta_attivazione")
+		return
+	for l in ev["attiva"]:
+		for m in mostri_in_gioco():
+			if fine:
+				return
+			if livello_mostro(m) == int(l) and MO[m]["reg"] != "":
+				await attiva_mostro(g, m)
+
+func _rom(l: int) -> String:
+	return ["", "I", "II", "III"][clampi(l, 0, 3)]
+
+## attivazione di un mostro (al posto del dado): attacco alla regione se può farlo, se no calpesta, se no si muove
+func attiva_mostro(g: int, m: String) -> void:
+	if MO[m]["reg"] == "":
+		return
+	scena.emit("dado", {"m": m, "f": "azione"})
+	await pausa(0.6)
+	if _puo_attaccare(m):
+		await attacco_regione(g, m)
+		return
+	var da: String = MO[m]["reg"]
+	var vicini := _vicini_mostro(m)
+	var con_opliti := vicini.filter(func(r): return not R[r]["op"].is_empty())
+	if not con_opliti.is_empty() and m != "ceto":
+		var v = await chiedi(g, {"tipo": "regione", "cosa": "mostro", "m": m, "regioni": con_opliti, "da": da, "t": "%s non può attaccare: dove calpesta (uccide 1 oplita)?" % Dati.MOSTRI[m]["n"]})
+		if not con_opliti.has(v):
+			v = con_opliti[0]
+		_sposta_mostro(m, v)
+		await pausa(0.4)
+		await uccidi_in(v, 1, g, Dati.MOSTRI[m]["n"])
+		return
+	if not vicini.is_empty():
+		var v = await chiedi(g, {"tipo": "regione", "cosa": "mostro", "m": m, "regioni": vicini, "da": da, "t": "Dove si muove %s?" % Dati.MOSTRI[m]["n"]})
+		if not vicini.has(v):
+			v = vicini[0]
+		_sposta_mostro(m, v)
+
+func _vicini_mostro(m: String) -> Array:
+	var da: String = MO[m]["reg"]
+	var l: Array = Dati.vicini(da).filter(func(r): return r != "troia")
+	return l
+
+func _sposta_mostro(m: String, a: String) -> void:
+	var da: String = MO[m]["reg"]
+	MO[m]["reg"] = a
+	mostro_mosso.emit(m, da, a)
+	storia.append({"t": "mo", "m": m, "da": da, "a": a})
+	nota("%s si sposta da %s a %s." % [Dati.MOSTRI[m]["n"], Dati.nome(da), Dati.nome(a)], "mostro")
+	cambiato.emit()
+
+func _opliti_in(regs: Array) -> bool:
+	for r in regs:
+		if r != "troia" and R.has(r) and not R[r]["op"].is_empty():
+			return true
+	return false
+
+func _puo_attaccare(m: String) -> bool:
+	var r: String = MO[m]["reg"]
+	if r == "troia":
+		return false
+	var terra: Array = Dati.TERRE[Dati.terra(r)]["r"] if Dati.REGIONI[r].has("terra") else [r]
+	match m:
+		"ciclope":
+			for x in [r] + Dati.vicini(r):
+				if not eroi_in(x).is_empty():
+					return true
+			return false
+		"idra":
+			return _opliti_in([r] + Dati.vicini(r))
+		"aracne", "talos":
+			return _opliti_in(terra)
+		"chirone":
+			if ferite_coperte(m) > 0:
+				return _opliti_in(terra)
+			for x in terra:
+				for h in eroi_in(x):
+					if infortuni(h) > 0:
+						return true
+			return false
+	return _opliti_in([r])
+
+func _condizione_rw(g: int) -> String:
+	var terre := terre_di(g)
+	if terre.size() >= (3 if n() == 2 else 2):
+		return "signore"
+	if templi_di(g) >= (4 if n() == 2 else 5):
+		return "prediletto"
+	if G[g]["trofei"].size() >= 3 and not opzione("kronos"):
+		return "ammazzamostri"
+	if G[g]["glorie"].size() >= 4:
+		return "gloria"
+	return ""
+
+## scelta di colori, eroi e terre di partenza (Reworked): colori nell'ordine, eroi al contrario, terre al contrario
+func _scelta_eroi_rw() -> void:
+	var colori := Dati.ESERCITI.duplicate()
+	for g in n():
+		var opc := []
+		for c in colori:
+			opc.append({"k": c, "n": "Esercito " + Dati.NOMI_COLORI[c]})
+		var c = await chiedi(g, {"tipo": "scelta", "cosa": "colore", "t": "%s, scegli il colore del tuo esercito." % nome(g), "opz": opc})
+		if not colori.has(c):
+			c = colori[0]
+		colori.erase(c)
+		G[g]["colore"] = c
+		cambiato.emit()
+	var liberi: Array = Dati.EROI.keys()
+	for g in range(n() - 1, -1, -1):
+		var opz := []
+		for e in liberi:
+			opz.append({"k": e, "n": Dati.EROI[e]["n"], "img": "eroe_" + e, "d": Dati.pulito(Dati.EROI[e]["abilita"]),
+				"bonus": Dati.pulito(Dati.EROI[e]["bonus"]) if opzione("bonus_eroi") else "Con le regole Reworked non c'è bonus iniziale.",
+				"consiglio": Dati.EROI[e]["consiglio"]})
+		var e = await chiedi(g, {"tipo": "scelta", "cosa": "eroe", "t": "%s, scegli il tuo eroe." % nome(g), "opz": opz})
+		if not liberi.has(e):
+			e = liberi[0]
+		liberi.erase(e)
+		G[g]["eroe"] = e
+		cambiato.emit()
+	var terre: Array = Dati.ORDINE_TERRE.duplicate()
+	var di := {}
+	for g in range(n() - 1, -1, -1):
+		var opz := []
+		for t in terre:
+			opz.append({"k": t, "n": Dati.TERRE[t]["n"]})
+		var t = await chiedi(g, {"tipo": "scelta", "cosa": "terra", "t": "%s: in quale Terra parti?" % chi(g), "opz": opz})
+		if not terre.has(t):
+			t = terre[0]
+		terre.erase(t)
+		di[g] = t
+	for g in n():
+		var dove: Array = Dati.TERRE[di[g]]["r"].filter(func(r): return Dati.REGIONI.has(r) and eroi_in(r).is_empty())
+		if dove.is_empty():
+			dove = Dati.TERRE[di[g]]["r"].filter(func(r): return Dati.REGIONI.has(r))
+		var r = await chiedi(g, {"tipo": "regione", "cosa": "partenza", "regioni": dove,
+			"t": "%s: in quale regione della %s metti l'eroe e 2 opliti? Se la popolazione è 2 o meno, la controlli subito." % [chi(g), Dati.TERRE[di[g]]["n"]]})
+		if not dove.has(r):
+			r = dove[0]
+		G[g]["pos"] = r
+		metti_opliti(r, g, 2)
+		if popolazione(r, g) <= 2:
+			R[r]["ctrl"] = g
+		G[g]["usate"]["monumento"] = true
+		nota("%s (%s) parte da %s." % [chi(g), nome(g), Dati.nome(r)], "titolo")
+		colpo.emit(r, "controllo")
+		cambiato.emit()
+		if opzione("bonus_eroi"):
+			await bonus_iniziale(g)
+		await pausa(0.5)
+	turno_di = 0
+
+## Costruisci Monumento con le regole Reworked
+func _costruisci_monumento_rw(g: int) -> void:
+	var mons := []
+	for m in MON:
+		if int(MON[m]["liv"]) < 5:
+			mons.append(m)
+	if not mons.is_empty():
+		var opz := []
+		for m in mons:
+			var liv := int(MON[m]["liv"])
+			opz.append({"k": m, "n": "%s: dal livello %d al %d" % [Dati.MONUMENTI[m]["n"], liv, liv + 1],
+				"d": "+1 %s. %s" % [Dati.NOMI_ATTR[Dati.MONUMENTI[m]["attr"]], Dati.pulito(Dati.MONUMENTI[m]["poteri"][liv])]})
+		var m = await chiedi(g, {"tipo": "scelta", "cosa": "monumento", "t": "Quale monumento costruisci? Ottieni subito i suoi effetti come se avessi pregato.", "opz": opz})
+		if not mons.has(m):
+			m = mons[0]
+		MON[m]["liv"] = int(MON[m]["liv"]) + 1
+		storia.append({"t": "mon", "m": m})
+		nota("%s alza il monumento di %s al livello %d." % [chi(g), Dati.MONUMENTI[m]["n"], MON[m]["liv"]], "titolo")
+		colpo.emit(Dati.MONUMENTI[m]["regione"], "tempio")
+		scena.emit("monumento", {"m": m, "liv": MON[m]["liv"]})
+		var a: String = Dati.MONUMENTI[m]["attr"]
+		alza(g, a)
+		await potere_monumento(g, m, int(MON[m]["liv"]))
+		if int(MON[m]["liv"]) == 5 and attivazione.is_empty():
+			attivazione = {"mon": m, "chi": g, "gettoni": 3}
+			annuncio.emit("Re dei Re!", "Il monumento di %s è completo" % Dati.MONUMENTI[m]["n"])
+			nota("Il monumento di %s è completo! Dopo altre 3 azioni speciali di %s, chi controlla %s vince (Re dei Re)." % [Dati.MONUMENTI[m]["n"], chi(g), Dati.nome(Dati.MONUMENTI[m]["regione"])], "titolo")
+	for mm in MON:
+		MON[mm]["sac"] = []
+	var presi := dai_sacerdote(g, templi_di(g))
+	if presi > 0:
+		nota("%s prende %d sacerdot%s dai suoi templi." % [chi(g), presi, "e" if presi == 1 else "i"], "preghiera")
+	cambiato.emit()
+	giro += 1
+	await pausa(0.6)
+	await _fase_eventi_rw(g)
+	if fine:
+		return
+	# imprese: si riempiono gli spazi vuoti
+	while slot_imprese.size() < 3 and not mazzo_q.is_empty():
+		var q: String = mazzo_q.pop_back()
+		slot_imprese.append(q)
+		nota("Nuova impresa: «%s» in %s." % [Dati.IMPRESE[q]["n"], Dati.nome(Dati.IMPRESE[q]["regione"])], "impresa")
+		colpo.emit(Dati.IMPRESE[q]["regione"], "gloria")
+	for h in n():
+		if str(G[h].get("fuori", "")) != "":
+			G[h]["pos"] = G[h]["fuori"]
+			G[h]["fuori"] = ""
+			eroe_mosso.emit(h, "", G[h]["pos"])
+			nota("%s torna in gioco in %s." % [eroe_nome(h), Dati.nome(G[h]["pos"])], "eroe")
+	for h in n():
+		G[h]["usate"] = {"monumento": true}
+		G[h]["lotta"] = false
+		for x in G[h]["art"]:
+			x["carico"] = true
+	# le carte scoperte rimaste vanno in fondo ai mazzi e se ne scoprono di nuove
+	for c in scop_c:
+		mazzo_c.insert(0, c)
+	scop_c = []
+	for x in scop_art:
+		mazzo_art.insert(0, x)
+	scop_art = []
+	for x in ev_scoperti:
+		mazzo_ev.insert(0, x)
+	ev_scoperti = []
+	_riempi_scoperte()
+	_scopri_eventi()
+	cambiato.emit()
+
+## fine del turno Reworked: scarto fino al Comando, carte scoperte, vittoria
+func _fine_turno_rw(g: int) -> void:
+	await controlla_limite(g)
+	_riempi_scoperte()
+	cambiato.emit()
+	controlla_vittoria(true)
+
+## pesca dalle carte combattimento scoperte o dal mazzo (Reworked)
+func _pesca_c_rw(g: int, k: int) -> int:
+	var presi := 0
+	var dal_mazzo := false
+	for i in k:
+		var da := "mazzo"
+		if not dal_mazzo and not scop_c.is_empty():
+			var opz := []
+			for c in scop_c:
+				opz.append({"k": c, "n": Dati.COMBATTIMENTO[c]["nome"], "img": c, "d": Dati.pulito(Dati.COMBATTIMENTO[c]["testo"])})
+			opz.append({"k": "mazzo", "n": "Pesca dal mazzo", "img": "dorso_combattimento"})
+			da = str(await chiedi(g, {"tipo": "scelta", "cosa": "pesca_c", "carte": true,
+				"t": "Pesca una carta combattimento (%d di %d): una scoperta o dal mazzo? Se peschi dal mazzo non puoi più prendere le scoperte in questa azione." % [i + 1, k], "opz": opz}))
+		if scop_c.has(da):
+			scop_c.erase(da)
+			G[g]["mano"].append(da)
+			presi += 1
+			continue
+		dal_mazzo = true
+		_rimescola(mazzo_c, scarti_c)
+		if mazzo_c.is_empty():
+			break
+		G[g]["mano"].append(mazzo_c.pop_back())
+		presi += 1
+	return presi
+
+## eroi che g può sfidare: nella sua regione, con almeno una Gloria; g deve avere meno di 3 infortuni
+func _sfidabili(g: int) -> Array:
+	var pos: String = G[g]["pos"]
+	if pos == "" or infortuni(g) >= 3 or T.get("stanco", false):
+		return []
+	return eroi_in(pos).filter(func(h): return h != g and not G[h]["glorie"].is_empty())
+
+## Sfida fra eroi (Reworked): chi rifiuta cede una Gloria, chi accetta combatte con Forza e carte
+func sfida_eroe(g: int) -> void:
+	var avv := _sfidabili(g)
+	if avv.is_empty():
+		return
+	var h: int = avv[0]
+	if avv.size() > 1:
+		var opz := []
+		for x in avv:
+			opz.append({"k": str(x), "n": "%s (%d Glorie)" % [chi(x), G[x]["glorie"].size()]})
+		h = int(await chiedi(g, {"tipo": "scelta", "cosa": "sfida_chi", "t": "Quale eroe sfidi?", "opz": opz}))
+		if not avv.has(h):
+			h = avv[0]
+	var r: String = G[g]["pos"]
+	nota("%s sfida %s in %s!" % [chi(g), chi(h), Dati.nome(r)], "battaglia")
+	annuncio.emit("Sfida!", "%s contro %s" % [chi(g), chi(h)])
+	var v = await chiedi(h, {"tipo": "scelta", "cosa": "sfida_accetta", "sfidante": g,
+		"t": "%s ti sfida. Accetti il combattimento o cedi una Gloria?" % chi(g),
+		"opz": [{"k": "si", "n": "Accetto la sfida"}, {"k": "no", "n": "Rifiuto e cedo una Gloria"}]})
+	if v != "si":
+		var t := await _scegli_gloria(g, h, true)
+		nota("%s rifiuta la sfida e cede la Gloria della %s." % [chi(h), Dati.TERRE[t]["n"]], "gloria")
+		await _passa_gloria(h, g, t)
+		return
+	# il difensore pesca 1 carta + 1 per ogni suo oplita nella regione
+	await pesca_c(h, 1 + op(r, h), false)
+	var forza := {g: attr(g, "forza") + (1 if ctrl(r) == g else 0), h: attr(h, "forza") + (1 if ctrl(r) == h else 0)}
+	var giocate := {g: [], h: []}
+	var passato := {g: false, h: false}
+	scena.emit("battaglia", {"r": r, "att": g, "dif": h, "sfida": true})
+	for x in [g, h]:
+		if G[x]["tenute"].has("toro"):
+			if await _sino(x, "toro", "Usi la carta «Cattura del Toro di Creta» per aggiungere 3 alla tua Forza?"):
+				G[x]["tenute"].erase("toro")
+				forza[x] += 3
+				nota("%s scarta il Toro di Creta: +3." % chi(x), "carta")
+		if ha_ben(x, "potenza_fuoco"):
+			for a in G[x]["art"]:
+				if a["carico"]:
+					if await _sino(x, "potenza_fuoco", "Potenza di fuoco: usi l'artefatto «%s» per +2?" % Dati.ARTEFATTI[a["id"]]["n"]):
+						a["carico"] = false
+						forza[x] += 2
+					break
+	var turno_di_sfida := g
+	for giri in 40:
+		var x := turno_di_sfida
+		var y := h if x == g else g
+		if passato[g] and passato[h]:
+			break
+		if not passato[x]:
+			var max_carte := attr(x, "velocita")
+			var gioc: Array = G[x]["mano"].duplicate() if giocate[x].size() < max_carte else []
+			var obbligo: bool = giocate[x].is_empty() and not gioc.is_empty()
+			if gioc.is_empty():
+				passato[x] = true
+			else:
+				var c = await chiedi(x, {"tipo": "sfida_gioca", "r": r, "att": g, "dif": h, "carte": gioc, "mie": giocate[x], "sue": giocate[y],
+					"fa": _forza_sfida(forza[g], giocate[g]), "fd": _forza_sfida(forza[h], giocate[h]), "obbligo": obbligo, "passato_nemico": passato[y],
+					"t": "Sfida: giochi una carta (conta solo il valore)%s? Forza: tu %d, %s %d." % [" (devi giocarne almeno una)" if obbligo else " o passi",
+						_forza_sfida(forza[x], giocate[x]), chi(y), _forza_sfida(forza[y], giocate[y])]})
+				if G[x]["mano"].has(c):
+					G[x]["mano"].erase(c)
+					scarti_c.append(c)
+					giocate[x].append(c)
+					scena.emit("carta", {"img": c, "g": x, "t": Dati.COMBATTIMENTO[c]["nome"]})
+					nota("%s gioca %s (+%d)." % [chi(x), Dati.COMBATTIMENTO[c]["nome"], int(Dati.COMBATTIMENTO[c]["forza"])], "battaglia")
+					cambiato.emit()
+					await pausa(0.4)
+				elif not obbligo:
+					passato[x] = true
+				else:
+					var pr: String = G[x]["mano"][0]
+					G[x]["mano"].erase(pr)
+					scarti_c.append(pr)
+					giocate[x].append(pr)
+		turno_di_sfida = y
+	var fg := _forza_sfida(forza[g], giocate[g])
+	var fh := _forza_sfida(forza[h], giocate[h])
+	nota("Sfida: %s %d, %s %d." % [chi(g), fg, chi(h), fh], "battaglia")
+	if fg > fh:
+		annuncio.emit("%s vince la sfida" % chi(g), "")
+		var t := await _scegli_gloria(h, h, false, Dati.terra(r))
+		await _passa_gloria(h, g, t)
+		await _vinto_combattimento(g)
+	elif fh > fg:
+		annuncio.emit("%s vince la sfida" % chi(h), "")
+		if G[g]["glorie"].is_empty():
+			await infortunio(g, "sfida persa")
+		else:
+			var t := await _scegli_gloria(g, g, false, Dati.terra(r))
+			await _passa_gloria(g, h, t)
+		await _vinto_combattimento(h)
+	else:
+		nota("La sfida finisce in parità.", "battaglia")
+	scena.emit("fine_battaglia", {"vin": g if fg > fh else h, "sfida": true})
+	cambiato.emit()
+
+func _forza_sfida(base_f: int, carte: Array) -> int:
+	var k := base_f
+	for c in carte:
+		k += int(Dati.COMBATTIMENTO[c]["forza"])
+	return k
+
+func _vinto_combattimento(g: int) -> void:
+	if ha_ben(g, "esperienza"):
+		if await _sino(g, "esperienza", "Imparare dall'esperienza: peschi 1 carta combattimento?"):
+			await pesca_c(g, 1)
+
+## quale Gloria cede «da»: quella della Terra della sfida se ce l'ha, altrimenti sceglie «sceglie»
+func _scegli_gloria(sceglie: int, da: int, sceglie_chi_vince: bool, terra := "") -> String:
+	var gl: Array = G[da]["glorie"]
+	if terra != "" and gl.has(terra):
+		return terra
+	if gl.size() == 1:
+		return gl[0]
+	var opz := []
+	for t in gl:
+		opz.append({"k": t, "n": "Gloria della " + Dati.TERRE[t]["n"]})
+	var v = await chiedi(sceglie, {"tipo": "scelta", "cosa": "gloria_ceduta", "t": "Quale Segnalino Gloria %s?" % ("prendi" if sceglie_chi_vince else "cedi"), "opz": opz})
+	return v if gl.has(v) else gl[0]
+
+func _passa_gloria(da: int, a: int, t: String) -> void:
+	if not G[da]["glorie"].has(t):
+		return
+	G[da]["glorie"].erase(t)
+	glorie[t] = -1
+	await prendi_gloria(a, t)
+
+## premio dell'Oracolo di Delfi (Reworked): uno dei 7 premi, scelto a caso a inizio partita
+func _oracolo_rw(g: int) -> void:
+	nota("Oracolo di Delfi: %s" % Dati.pulito(premio_oracolo["testo"]), "tempio")
+	match premio_oracolo["k"]:
+		"monumento":
+			var mons := []
+			for m in MON:
+				if int(MON[m]["liv"]) < 5:
+					mons.append(m)
+			if not mons.is_empty():
+				var opz := []
+				for m in mons:
+					opz.append({"k": m, "n": "%s: al livello %d" % [Dati.MONUMENTI[m]["n"], int(MON[m]["liv"]) + 1]})
+				var m = await chiedi(g, {"tipo": "scelta", "cosa": "monumento", "t": "Oracolo: quale monumento costruisci?", "opz": opz})
+				if not mons.has(m):
+					m = mons[0]
+				MON[m]["liv"] = int(MON[m]["liv"]) + 1
+				alza(g, Dati.MONUMENTI[m]["attr"])
+				nota("%s alza il monumento di %s al livello %d." % [chi(g), Dati.MONUMENTI[m]["n"], MON[m]["liv"]], "titolo")
+				await potere_monumento(g, m, int(MON[m]["liv"]))
+				if int(MON[m]["liv"]) == 5 and attivazione.is_empty():
+					attivazione = {"mon": m, "chi": g, "gettoni": 3}
+		"attributi":
+			var opz := []
+			for a in Dati.ATTR:
+				opz.append({"k": a, "n": "%s (%d)" % [Dati.NOMI_ATTR[a], base(g, a)]})
+			var v = await chiedi(g, {"tipo": "scelta", "cosa": "attributo_no", "t": "Oracolo: quale attributo NON aumenti? (gli altri due salgono di 1)", "opz": opz})
+			for a in Dati.ATTR:
+				if a != v:
+					alza(g, a)
+		"azione":
+			T["speciali"] += 1
+		"carte":
+			await pesca_c(g, maxi(0, limite_mano(g) - G[g]["mano"].size()), false)
+		"artefatto":
+			await scegli_artefatto(g, 1)
+		"mostro":
+			var mm := mostri_in_gioco()
+			if not mm.is_empty():
+				var opz := []
+				for m in mm:
+					opz.append({"k": m, "n": Dati.MOSTRI[m]["n"]})
+				var m = await chiedi(g, {"tipo": "scelta", "cosa": "mostro_scegli", "t": "Oracolo: quale mostro fai agire?", "opz": opz})
+				if not mm.has(m):
+					m = mm[0]
+				var vv = await chiedi(g, {"tipo": "scelta", "cosa": "mostro_azione", "t": "Cosa fa %s?" % Dati.MOSTRI[m]["n"],
+					"opz": [{"k": "muovi", "n": "Si muove"}, {"k": "calpesta", "n": "Calpesta (si muove e uccide 1 oplita)"}, {"k": "attacco", "n": "Attacco alla regione"}]})
+				match vv:
+					"attacco":
+						await attacco_regione(g, m)
+					"calpesta":
+						await attiva_mostro(g, m)
+					_:
+						await muovi_mostro(g, m, 1)
+
+## Scelta di Benedizioni (Reworked): ognuno, a partire da chi ha costruito, prende una delle benedizioni scoperte
+## oppure un sacerdote; quelle rimaste prendono un cubetto rosso (chi le prende dopo pesca anche una carta combattimento)
+func _scelta_benedizioni_rw(g: int) -> void:
+	scelte_ben += 1
+	annuncio.emit("Scelta di Benedizioni", "Inizia %s (%d di %d)" % [chi(g), scelte_ben, int(Dati.E["MAX_SCELTE_BENEDIZIONI"])])
+	nota("Scelta di Benedizioni (%d di %d)." % [scelte_ben, int(Dati.E["MAX_SCELTE_BENEDIZIONI"])], "ben")
+	for i in n():
+		var h := (g + i) % n()
+		var opz := []
+		for d in scop_ben:
+			for x in scop_ben[d]:
+				var b: String = x["id"]
+				opz.append({"k": b, "n": Dati.BENEDIZIONI[b]["n"] + (" (+1 carta)" if x["cubo"] else ""), "img": b,
+					"d": Dati.pulito(Dati.BENEDIZIONI[b]["testo"]), "dio": d})
+		opz.append({"k": "sacerdote", "n": "Niente benedizione: prendo un sacerdote", "img": "sacerdote"})
+		var v = await chiedi(h, {"tipo": "scelta", "cosa": "benedizione", "carte": true, "t": "%s, scegli una benedizione scoperta (o un sacerdote)." % nome(h), "opz": opz})
+		var presa := {}
+		for d in scop_ben:
+			for x in scop_ben[d]:
+				if x["id"] == v:
+					presa = x
+					scop_ben[d].erase(x)
+					break
+			if not presa.is_empty():
+				break
+		if presa.is_empty():
+			dai_sacerdote(h)
+			nota("%s rinuncia alla benedizione e prende un sacerdote." % chi(h), "ben")
+			continue
+		await prendi_benedizione(h, presa["id"])
+		if presa["cubo"]:
+			await pesca_c(h, 1)
+		if G[h]["eroe"] == "cassandra":
+			await _cassandra(h, presa)
+	for d in scop_ben:
+		for x in scop_ben[d]:
+			x["cubo"] = true
+	_riempi_benedizioni()
+	cambiato.emit()
+
+## Cassandra: dopo la Scelta può scambiare la sua benedizione con una scoperta dello stesso dio
+func _cassandra(h: int, presa: Dictionary) -> void:
+	# regolamento Reworked: dopo i rimpiazzi può scambiare la sua carta con una scoperta dello stesso mazzo
+	var b: String = presa["id"]
+	var d: String = Dati.BENEDIZIONI[b]["dio"]
+	_riempi_benedizioni()
+	var opz := [{"k": "no", "n": "Tengo «%s»" % Dati.BENEDIZIONI[b]["n"], "img": b}]
+	for x in scop_ben.get(d, []):
+		opz.append({"k": x["id"], "n": "Scambia con «%s»" % Dati.BENEDIZIONI[x["id"]]["n"], "img": x["id"], "d": Dati.pulito(Dati.BENEDIZIONI[x["id"]]["testo"])})
+	if opz.size() == 1:
+		return
+	var v = await chiedi(h, {"tipo": "scelta", "cosa": "cassandra", "carte": true, "t": "Cassandra: scambi la tua benedizione con una scoperta dello stesso dio?", "opz": opz})
+	for x in scop_ben[d]:
+		if x["id"] == v:
+			scop_ben[d].erase(x)
+			scop_ben[d].append({"id": b, "cubo": false})
+			G[h]["ben"].erase(b)
+			await prendi_benedizione(h, v)
+			nota("Cassandra scambia «%s» con «%s»." % [Dati.BENEDIZIONI[b]["n"], Dati.BENEDIZIONI[v]["n"]], "ben")
+			return
+
+func _caccia_rw(C: Dictionary) -> void:
+	var g: int = C["g"]
+	var m: String = C["m"]
+	while C["esito"] == "":
+		if ferite_scoperte(m).is_empty():
+			C["esito"] = "successo"
+			break
+		C["difeso"] = false
+		await _attacco_mostro(C)
+		if C["esito"] != "":
+			break
+		var fatte := await _attacco_eroe(C)
+		if C["esito"] != "":
+			break
+		if ferite_scoperte(m).is_empty():
+			C["esito"] = "successo"
+			break
+		if fatte == 0:
+			nota("%s non riesce a ferire %s: la caccia finisce." % [eroe_nome(g), Dati.MOSTRI[m]["n"]], "caccia")
+			C["esito"] = "fallita"
+			if infortuni(g) < 3:
+				await infortunio(g, "caccia fallita")
+			break
+		await pesca_c(g, 2 if C["difeso"] else 1, false)
+	if C["esito"] == "successo":
+		await _premi_caccia_rw(C, true)
+	else:
+		await _premi_caccia_rw(C, false)
+	scena.emit("fine_caccia", {"g": g, "m": m, "esito": C["esito"]})
+	mazzo_a.append_array(scarti_a)
+	scarti_a = []
+	_mescola(mazzo_a)
+	await controlla_limite(g)
+
+func _premi_caccia_rw(C: Dictionary, successo: bool) -> void:
+	var g: int = C["g"]
+	var m: String = C["m"]
+	var premi := []
+	for i in C["inflitte"]:
+		if i < MO[m]["ferite"].size():
+			var pr: String = MO[m]["ferite"][i][1]
+			if pr != "":
+				premi.append(pr)
+	if successo:
+		var r: String = MO[m]["reg"]
+		# trofeo a chi ha inflitto più ferite (a parità decide chi caccia: tiene per sé se è fra i primi)
+		var conta := {}
+		for f in MO[m]["ferite"]:
+			var h := int(f[2])
+			if h >= 0:
+				conta[h] = conta.get(h, 0) + 1
+		var mx := 0
+		for h in conta:
+			mx = maxi(mx, conta[h])
+		var primi := conta.keys().filter(func(h): return conta[h] == mx)
+		var chi_trofeo: int = g if primi.has(g) or primi.is_empty() else primi[0]
+		MO[m]["reg"] = ""
+		MO[m]["ucciso"] = true
+		storia.append({"t": "mo", "m": m, "da": r, "a": ""})
+		G[chi_trofeo]["trofei"].append(m)
+		annuncio.emit("%s è stato ucciso!" % Dati.MOSTRI[m]["n"], chi(g))
+		if chi_trofeo == g:
+			nota("%s uccide %s! (%d mostri uccisi)" % [chi(g), Dati.MOSTRI[m]["n"], G[g]["trofei"].size()], "titolo")
+		else:
+			nota("%s uccide %s, ma il trofeo va a %s che gli ha inflitto più ferite." % [chi(g), Dati.MOSTRI[m]["n"], chi(chi_trofeo)], "titolo")
+		mostro_mosso.emit(m, r, "")
+		await prendi_gloria(g, Dati.terra(r))
+		var art: String = str(Dati.MOSTRI[m].get("premio", ""))
+		if Dati.ARTEFATTI.has(art):
+			prendi_art(g, art)
+		for pr in premi:
+			await _premio_ferita(g, pr)
+	elif not premi.is_empty():
+		var pr: String = premi[0]
+		if premi.has("A") and premi.has("P"):
+			var v = await chiedi(g, {"tipo": "scelta", "cosa": "premio_caccia", "t": "Caccia fallita: scegli un solo premio delle ferite inflitte.",
+				"opz": [{"k": "P", "n": "1 sacerdote"}, {"k": "A", "n": "1 artefatto neutrale"}]})
+			if v == "A" or v == "P":
+				pr = v
+		await _premio_ferita(g, pr)
+	cambiato.emit()
+
+func _premio_ferita(g: int, pr: String) -> void:
+	match pr:
+		"P":
+			if sacerdoti_tot(g) < MAX_SACERDOTI:
+				dai_sacerdote(g)
+				nota("%s prende un sacerdote come premio." % chi(g), "preghiera")
+		"A":
+			var scarichi: Array = G[g]["art"].filter(func(a): return not a["carico"])
+			if not scarichi.is_empty() and await _sino(g, "ricarica", "Premio: invece di un artefatto neutrale ricarichi «%s»?" % Dati.ARTEFATTI[scarichi[0]["id"]]["n"]):
+				scarichi[0]["carico"] = true
+				nota("%s ricarica «%s»." % [chi(g), Dati.ARTEFATTI[scarichi[0]["id"]]["n"]], "art")
+			else:
+				await scegli_artefatto(g, 1)
+
 func foto() -> Dictionary:
 	return {"G": G, "R": R, "MON": MON, "MO": MO, "slot": slot_imprese, "mc": mazzo_c, "sc": scarti_c, "ma": mazzo_a, "sa": scarti_a,
 		"me": mazzo_e, "se": scarti_e, "mart": mazzo_art, "mben": mazzo_ben, "glorie": glorie, "ct": carta_tempio, "tf": templi_fatti,
-		"mt": max_templi, "att": attivazione, "turno": turno_di, "giro": giro, "fine": fine, "vin": vincitore, "vit": vittoria}
+		"mt": max_templi, "att": attivazione, "turno": turno_di, "giro": giro, "fine": fine, "vin": vincitore, "vit": vittoria,
+		"regole": regole, "mev": mazzo_ev, "evs": ev_scoperti, "mq": mazzo_q, "pile": pile_mostri, "scc": scop_c, "sca": scop_art,
+		"mbd": mazzi_ben, "sbd": scop_ben, "sb": scelte_ben, "po": premio_oracolo}
 
 ## la stessa foto senza i segreti degli altri (mani, mazzi)
 func foto_pubblica() -> Dictionary:
@@ -2747,8 +4050,9 @@ func foto_pubblica() -> Dictionary:
 	for g in f["G"]:
 		g["nmano"] = g["mano"].size()
 		g["mano"] = []
-	for k in ["mc", "ma", "me", "mart", "mben"]:
+	for k in ["mc", "ma", "me", "mart", "mben", "mev", "mq"]:
 		f[k] = []
+	f["mbd"] = {}
 	return f
 
 func applica_foto(f: Dictionary) -> void:
@@ -2788,6 +4092,11 @@ func applica_foto(f: Dictionary) -> void:
 	fine = bool(f["fine"])
 	vincitore = int(f["vin"])
 	vittoria = str(f["vit"])
+	regole = f.get("regole", {})
+	mazzo_ev = f.get("mev", []); ev_scoperti = f.get("evs", []); mazzo_q = f.get("mq", []); pile_mostri = f.get("pile", {})
+	scop_c = f.get("scc", []); scop_art = f.get("sca", []); mazzi_ben = f.get("mbd", {}); scop_ben = f.get("sbd", {})
+	scelte_ben = int(f.get("sb", 0)); premio_oracolo = f.get("po", {})
+	Dati.imposta(regole, G.size())
 
 func _int_chiavi(l: Array) -> Array:
 	var out := []

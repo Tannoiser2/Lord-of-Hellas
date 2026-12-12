@@ -33,6 +33,14 @@ var posti_conf: Array = []        # [{nome, tipo: umano/ia/online}]
 var num_giocatori := 3
 var guidata := false
 var consigli := true
+var regole_opz := {}             # regole opzionali scelte (Reworked e moduli)
+
+## regole opzionali: [chiave, titolo, descrizione, richiede il Reworked]
+const OPZIONI := [
+	["reworked", "Lords of Hellas Reworked", "Le regole Reworked 1.51 dei fan: imprese segrete, mostri a livelli con il mazzo degli eventi, carte scoperte, Sfida fra eroi, vittoria del Cercatore di Gloria, caccia e movimento rivisti, nuovi eroi, mostri, carte e benedizioni.", false],
+	["bonus_eroi", "Bonus iniziali degli eroi", "Con il Reworked gli eroi partono senza bonus: attiva questa opzione per tenerli.", true],
+	["chirone", "Chirone", "Aggiunge Chirone fra i mostri di livello II (ha regole in più).", true],
+]
 
 # partita
 var posti: Array = []             # per giocatore: {tipo, nome, slot (online)}
@@ -106,6 +114,11 @@ func _ready() -> void:
 		var d = JSON.parse_string(s)
 		if d is Dictionary and d.has("stato"):
 			salvato = d
+	var ro := rete.carica("loh_regole") if rete.web else _leggi_file("user://regole.json")
+	if ro != "":
+		var d = JSON.parse_string(ro)
+		if d is Dictionary:
+			regole_opz = d
 	posti_conf = []
 	for i in 4:
 		posti_conf.append({"nome": "Giocatore %d" % (i + 1) if i == 0 else "Avversario %d" % i, "tipo": "umano" if i == 0 else "ia"})
@@ -150,7 +163,7 @@ func _process(d: float) -> void:
 	# finestre di battaglia o caccia rimaste aperte (per esempio online, se un evento di chiusura si è perso)
 	if (not battaglia_ora.is_empty() or not caccia_ora.is_empty()) and Time.get_ticks_msec() - int(get_meta("scena_t", 0)) > 9000:
 		var dq := domanda_attiva()
-		if dq.is_empty() or not (dq.get("tipo", "") in ["battaglia", "caccia", "difesa"]):
+		if dq.is_empty() or not (dq.get("tipo", "") in ["battaglia", "sfida_gioca", "caccia", "difesa"]):
 			battaglia_ora = {}
 			caccia_ora = {}
 			sporco = true
@@ -229,11 +242,11 @@ func _rtl(p: Control, bb: String, fs: int, x: float, y: float, w: float, h: floa
 	return r
 
 ## il testo più grande possibile che entra nel riquadro
-func _rtl_adatta(p: Control, bb: String, fs_max: int, x: float, y: float, w: float, h: float, col := CREMA) -> RichTextLabel:
+func _rtl_adatta(p: Control, bb: String, fs_max: int, x: float, y: float, w: float, h: float, col := CREMA, fs_min := 11) -> RichTextLabel:
 	var fs := fs_max
 	var r := _rtl(p, bb, fs, x, y, w, h, col)
 	r.fit_content = true
-	while fs > 11:
+	while fs > fs_min:
 		r.add_theme_font_size_override("normal_font_size", fs)
 		r.add_theme_font_size_override("bold_font_size", fs)
 		var alt := r.get_content_height()
@@ -331,6 +344,8 @@ func ridisegna() -> void:
 			_menu(w, h)
 		"nuova":
 			_nuova(w, h)
+		"opzioni":
+			_opzioni(w, h)
 		"regole":
 			_regole(w, h)
 		"entra":
@@ -427,6 +442,15 @@ func _nuova(w: float, h: float) -> void:
 	cb.toggled.connect(func(v): consigli = v)
 	radice.add_child(cb)
 	y += 54
+	var attive := []
+	for o in OPZIONI:
+		if regole_opz.get(o[0], false) and (not o[3] or regole_opz.get("reworked", false)):
+			attive.append(o[1])
+	_btn(radice, "Regole opzionali", 21, x, y, 260, 52, func():
+		schermo = "opzioni"
+		sporco = true, true, PIETRA2, font_m)
+	_et(radice, ("Attive: " + ", ".join(attive)) if not attive.is_empty() else "Nessuna: si gioca con la scatola base.", 17, ORO if not attive.is_empty() else GRIGIO, x + 276, y + 2, cw - 276, font_b, false, true, 50)
+	y += 64
 	var umani := 0
 	var online := 0
 	for i in num_giocatori:
@@ -447,6 +471,47 @@ func _nuova(w: float, h: float) -> void:
 		_et(radice, "Tutti al computer: guarderai la partita fra gli avversari artificiali.", 18, AZZURRO, x, h - 128, cw, font_b)
 	if online > 0 and not rete.web:
 		_et(radice, "La partita online funziona nella versione web (GitHub Pages).", 18, Color(1, 0.6, 0.5), x, h - 128, cw, font_b)
+
+func _opzioni(w: float, h: float) -> void:
+	_sfondo(w, h, 0.25)
+	var cw := minf(900.0, w * 0.94)
+	var x := (w - cw) / 2.0
+	var y := h * 0.04
+	_titolo(radice, "Regole opzionali", int(minf(50.0, w / 18.0)), 0, y, w)
+	y += 74
+	var rw: bool = regole_opz.get("reworked", false)
+	var rh := clampf((h - y - 130) / OPZIONI.size(), 70.0, 120.0)
+	for o in OPZIONI:
+		var k: String = o[0]
+		var attiva: bool = regole_opz.get(k, false)
+		var ok: bool = not o[3] or rw
+		_pan(radice, x, y, cw, rh - 8, Color(0.1, 0.11, 0.15, 0.92) if ok else Color(0.08, 0.08, 0.1, 0.7), ORO if attiva and ok else ORO.darkened(0.6), 2 if attiva and ok else 1)
+		_btn(radice, "Sì" if attiva else "No", 22, x + 12, y + (rh - 8 - 50) / 2, 86, 50, func():
+			regole_opz[k] = not regole_opz.get(k, false)
+			_salva_opzioni()
+			sporco = true, ok, ROSSO if attiva else PIETRA2, font_m)
+		_et(radice, o[1], 22, ORO if ok else GRIGIO, x + 114, y + 6, cw - 126, font_m, false, false)
+		_rtl_adatta(radice, o[2] if ok else o[2] + " (serve il Reworked)", 17, x + 114, y + 36, cw - 126, rh - 50, CREMA if ok else GRIGIO)
+		y += rh
+	_btn(radice, "Fatto", 24, (w - 260) / 2, h - 86, 260, 60, func():
+		schermo = "nuova"
+		sporco = true, true, ROSSO, font_m)
+
+func _salva_opzioni() -> void:
+	var t := JSON.stringify(regole_opz)
+	if rete.web:
+		rete.salva("loh_regole", t)
+	else:
+		_scrivi_file("user://regole.json", t)
+
+func _regole_partita() -> Dictionary:
+	var r := {}
+	if not regole_opz.get("reworked", false):
+		return r
+	for o in OPZIONI:
+		if regole_opz.get(o[0], false):
+			r[o[0]] = true
+	return r
 
 func _inizia_partita(conf: Array = []) -> void:
 	if conf.is_empty():
@@ -469,6 +534,9 @@ func _inizia_partita(conf: Array = []) -> void:
 		opz["seme"] = 7
 	if par.has("seme"):
 		opz["seme"] = int(par["seme"])
+	opz["regole"] = _regole_partita()
+	if par.has("rw"):
+		opz["regole"]["reworked"] = true
 	motore.partita(gs, opz)
 
 func _nuovo_motore() -> void:
@@ -889,7 +957,8 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 		_et(p, "nessun mostro sulla mappa", 15, GRIGIO, 90, 6, w - 100)
 	var y0 := 2 + 54 + 4
 	_et(p, "Imprese", 17, ORO2, 8, y0, w * 0.6, font_m)
-	var cw := _carta_dim((w * 0.6 - 20) / 3.0, (h - y0) * 0.5)
+	var rw := motore.rw()
+	var cw := _carta_dim((w * 0.6 - 20) / 3.0, (h - y0) * (0.33 if rw else 0.5))
 	# la carta Tempio di questa partita (quali templi danno la Scelta di Benedizioni, premio dell'Oracolo)
 	var tx0 := 8 + 3 * (cw.x + 4) + 6
 	var tw := w - tx0 - 8
@@ -910,6 +979,28 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 	if motore.slot_imprese.is_empty():
 		_et(p, "nessuna impresa sul tabellone", 15, GRIGIO, 8, y0 + 28, w - 16)
 	var my := y0 + 24 + cw.y + 6
+	if rw:
+		# carte scoperte: eventi, combattimento, artefatti neutrali (più le imprese segrete ancora nel mazzo)
+		if not motore.mazzo_q.is_empty():
+			_et(p, "+%d coperte" % motore.mazzo_q.size(), 14, GRIGIO, 84, y0 + 3, 110, font_b, false, false)
+		_et(p, "Scoperte", 17, AZZURRO, 8, my, w - 16, font_m, false, false)
+		var sc := []
+		for e in motore.ev_scoperti:
+			sc.append(e)
+		for c in motore.scop_c:
+			sc.append(c)
+		for a in motore.scop_art:
+			sc.append(a)
+		var sw := minf((w - 16) / 6.0 - 4, (h - my - 24) * 0.42 * 496.0 / 693.0)
+		var sh := sw * 693.0 / 496.0
+		var k := 0
+		for c in sc:
+			var cc: String = c
+			_img(p, "carte/" + c, 8 + k * (sw + 4), my + 22, sw, sh, func():
+				zoom_carta = cc
+				sporco = true)
+			k += 1
+		my += 22 + sh + 6
 	var mw := (w - 16) / 3.0
 	i = 0
 	for m in ["zeus", "atena", "ermes"]:
@@ -919,7 +1010,8 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_et(b, "%s  %d/5" % [Dati.MONUMENTI[m]["n"], liv], 16, CREMA, 0, 2, mw - 6, font_m, true, false)
 		var pot: String = Dati.MONUMENTI[m]["poteri"][liv - 1] if liv > 1 else "Solo +1 all'attributo."
-		_et(b, pot, 13, GRIGIO, 4, 24, mw - 14, font_b, true, true)
+		var rp := _rtl_adatta(b, "[center]" + pot + "[/center]", 13, 4, 24, mw - 14, h - my - 8 - 28, GRIGIO, 9)
+		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		i += 1
 
 func _consigliere(x: float, y: float, w: float, h: float, d: Dictionary) -> void:
@@ -979,7 +1071,7 @@ func _domanda_pannello(x: float, y: float, w: float, h: float, d: Dictionary) ->
 			_q_carte(p, 8, yy, w - 16, ah, d)
 		"mossa_opliti":
 			_q_mossa(p, 8, yy, w - 16, ah, d)
-		"battaglia":
+		"battaglia", "sfida_gioca":
 			_q_battaglia(p, 8, yy, w - 16, ah, d)
 		"caccia":
 			_q_caccia(p, 8, yy, w - 16, ah, d)
@@ -1122,8 +1214,11 @@ func _q_carte(p: Control, x: float, y: float, w: float, h: float, d: Dictionary)
 	_btn(p, "Conferma", 22, x, p.size.y - 60, w, 50, func(): rispondi(scelte.duplicate()), scelte.size() >= mn and scelte.size() <= mx, ROSSO)
 
 func _q_battaglia(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
-	_et(p, "Tocca una carta della mano per giocarla (quelle illuminate). Il difensore gioca per primo; chi passa non gioca più.", 16, GRIGIO, x, y, w)
-	_btn(p, "PASSO", 26, x, p.size.y - 64, w, 54, func(): rispondi("passo"), true, Color(0.35, 0.12, 0.1))
+	if d.get("tipo", "") == "sfida_gioca":
+		_et(p, "Tocca una carta della mano per giocarla: nella Sfida conta solo il suo valore. Ognuno deve giocarne almeno una e non più della sua Velocità.", 16, GRIGIO, x, y, w)
+	else:
+		_et(p, "Tocca una carta della mano per giocarla (quelle illuminate). Il difensore gioca per primo; chi passa non gioca più.", 16, GRIGIO, x, y, w)
+	_btn(p, "PASSO", 26, x, p.size.y - 64, w, 54, func(): rispondi("passo"), not d.get("obbligo", false), Color(0.35, 0.12, 0.1))
 
 func _q_caccia(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var colpi: Array = d["colpi"]
@@ -1180,7 +1275,7 @@ func _q_turno(p: Control, x: float, y: float, w: float, h: float, d: Dictionary)
 	for o in opz:
 		gruppi[o["gruppo"]].append(o)
 	var fs := 17
-	_et(p, "Azioni normali (in qualsiasi ordine, una volta ciascuna)", 15, ORO2, x, y, w, font_m)
+	_et(p, "Azioni normali (nell'ordine: preghiera, eroe, opliti, sfida)" if motore.rw() else "Azioni normali (in qualsiasi ordine, una volta ciascuna)", 15, ORO2, x, y, w, font_m)
 	y += 26
 	var altre = gruppi["normale"] + gruppi["ben"] + gruppi["carta"]
 	var bw := (w - 6) / 2.0
@@ -1255,7 +1350,7 @@ func _mano(x: float, y: float, w: float, h: float) -> void:
 		var cc: String = c
 		var giocabile := false
 		match tipo:
-			"battaglia":
+			"battaglia", "sfida_gioca":
 				giocabile = d["carte"].has(c)
 			"caccia":
 				for col in d["colpi"]:
@@ -1265,9 +1360,9 @@ func _mano(x: float, y: float, w: float, h: float) -> void:
 				giocabile = d.get("carte", G["mano"]).has(c)
 		var su := scelte.has(c)
 		var r := _img(radice, "carte/" + c, cx, y + 26 - (14 if su else 0), cd.x, cd.y, func(): _tocca_carta(cc))
-		if tipo in ["battaglia", "caccia"] and not giocabile:
+		if tipo in ["battaglia", "sfida_gioca", "caccia"] and not giocabile:
 			r.modulate = Color(0.45, 0.45, 0.48)
-		if su or (giocabile and tipo in ["battaglia", "caccia"]):
+		if su or (giocabile and tipo in ["battaglia", "sfida_gioca", "caccia"]):
 			var b := Panel.new()
 			b.position = Vector2(-3, -3)
 			b.size = cd + Vector2(6, 6)
@@ -1304,7 +1399,7 @@ func _tocca_carta(c: String) -> void:
 		sporco = true
 		return
 	match d.get("tipo", ""):
-		"battaglia":
+		"battaglia", "sfida_gioca":
 			if d["carte"].has(c):
 				rispondi(c)
 			else:
@@ -1338,10 +1433,10 @@ func _finestra_battaglia(x: float, y: float, w: float, h: float) -> void:
 	var p := _pan(radice, bx, by, bw, bh, Color(0.05, 0.05, 0.07, 0.9), ROSSO, 2, 12)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var r: String = B["r"]
-	_et(p, "Battaglia in %s" % Dati.nome(r), 24, ORO2, 0, 6, bw, font_t, true, false)
+	_et(p, ("Sfida fra eroi in %s" if B.get("sfida", false) else "Battaglia in %s") % Dati.nome(r), 24, ORO2, 0, 6, bw, font_t, true, false)
 	var d := domanda_attiva()
 	var lati := [[int(B["att"]), "Attacca", B.get("ga", []), B.get("fa", {})], [int(B["dif"]), "Difende", B.get("gd", []), B.get("fd", {})]]
-	if not d.is_empty() and d.get("tipo", "") == "battaglia":
+	if not d.is_empty() and d.get("tipo", "") in ["battaglia", "sfida_gioca"]:
 		lati[0][2] = d["mie"] if int(d["g"]) == int(B["att"]) else d["sue"]
 		lati[1][2] = d["mie"] if int(d["g"]) == int(B["dif"]) else d["sue"]
 		lati[0][3] = {"f": d["fa"]}
@@ -1352,7 +1447,10 @@ func _finestra_battaglia(x: float, y: float, w: float, h: float) -> void:
 		var col: Color = Dati.COLORI.get(motore.G[g]["colore"], GRIGIO)
 		_img(p, "eroi/" + motore.G[g]["eroe"], lx, 44, 70, 100)
 		_et(p, "%s - %s" % [lati[i][1], motore.chi(g)], 18, col.lightened(0.3), lx + 76, 44, bw / 2 - 90, font_m, false, false)
-		_et(p, "Opliti: %d" % motore.op(r, g), 17, CREMA, lx + 76, 70, bw / 2 - 90)
+		if B.get("sfida", false):
+			_et(p, "Forza dell'eroe: %d" % motore.attr(g, "forza"), 17, CREMA, lx + 76, 70, bw / 2 - 90)
+		else:
+			_et(p, "Opliti: %d" % motore.op(r, g), 17, CREMA, lx + 76, 70, bw / 2 - 90)
 		if not lati[i][3].is_empty():
 			_et(p, "Forza: %d" % int(lati[i][3]["f"]), 26, ORO2, lx + 76, 96, bw / 2 - 90, font_m)
 		var cw := _carta_dim(60, bh - 160)
@@ -1653,6 +1751,12 @@ func _zoom(w: float, h: float) -> void:
 		var r := minf(w * 0.9 / tx.get_width(), h * 0.85 / tx.get_height())
 		var s := Vector2(tx.get_width(), tx.get_height()) * r
 		_img(p, path, (w - s.x) / 2, (h - s.y) / 2, s.x, s.y)
+		# carta Tempio Reworked: il premio dell'Oracolo di questa partita si scrive nel riquadro vuoto
+		if nome.begins_with("tempio_tr") and not motore.premio_oracolo.is_empty():
+			var x0 := (w - s.x) / 2
+			var y0 := (h - s.y) / 2
+			var rt := _rtl_adatta(p, "[center]" + Dati.bb(motore.premio_oracolo["testo"]) + "[/center]", 40, x0 + s.x * 0.43, y0 + s.y * 0.68, s.x * 0.5, s.y * 0.23)
+			rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _sipario(w: float, h: float) -> void:
 	var p := _pan(radice, L_W, h - BOT, w - L_W - R_W, BOT, Color(0.04, 0.05, 0.07, 0.98), ORO, 2, 0)
@@ -2178,6 +2282,10 @@ func _prova(cosa: String) -> void:
 			_apri_regole(int(par.get("pagina", "0")))
 		"nuova":
 			schermo = "nuova"
+			sporco = true
+		"opzioni":
+			regole_opz["reworked"] = true
+			schermo = "opzioni"
 			sporco = true
 	if par.has("dettaglio"):
 		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout

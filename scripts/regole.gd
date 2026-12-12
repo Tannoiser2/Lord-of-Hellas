@@ -204,6 +204,56 @@ Il gioco base non ha il solitario: nella versione digitale giochi contro uno o p
 - [b]Pregare rende forti[/b]: ogni sacerdote alza un attributo per sempre; i templi ti ridanno sacerdoti a ogni monumento che costruisci.
 - [b]Eroi[/b]: Achille vuole battaglie; Eracle caccia (Forza 2 dall'inizio); Elena protegge il cuore del tuo regno; Perseo vola con la Preparazione verso mostri e regioni da usurpare.
 - [b]Il monumento al livello 4[/b]: completarlo apre il Re dei Re. Fallo solo se controlli bene quella regione."""},
+		{"t": "Reworked: cosa cambia", "img": "carte/e00", "c": """Il [b]Reworked[/b] (versione 1.51, regole dei fan) si attiva in [b]Nuova partita > Regole opzionali[/b]. Cambia molte cose: queste pagine le riassumono tutte.
+
+[b]Preparazione[/b]
+- Si mescolano [b]giocatori + 1 imprese[/b]: 3 vanno sul tabellone, le altre restano coperte e arrivano quando se ne libera uno spazio (al Costruisci Monumento).
+- I mostri sono divisi in [b]tre livelli[/b] (I: Chimera, Ciclope, Sirena, Sfinge, Talos; II: Ceto, Chirone, Idra, Minotauro, Satiro; III: Aracne, Cerbero, Medusa, Pitone, Tifone). Se ne pescano [b]2 per livello[/b]: solo quelli sono in gioco.
+- Il [b]mazzo degli eventi[/b] ha una carta per regione: dice dove compare un mostro e di che livello, e quali livelli si attivano. Si pescano tanti eventi quanti i giocatori per piazzare i primi mostri; poi entrano nel mazzo le carte evoluzione dei mostri scelti.
+- Accanto ai mazzi ci sono sempre [b]2 carte scoperte[/b]: eventi, carte combattimento e artefatti neutrali; e per ogni dio 2 benedizioni scoperte (1 con meno di 4 giocatori).
+- Si sceglie il [b]colore[/b] nell'ordine di turno, poi l'[b]eroe[/b] e la [b]Terra di partenza[/b] in ordine inverso. Si parte con l'eroe e 2 opliti in una regione di quella Terra; niente bonus iniziali (salvo l'opzione apposita).
+- Tutti partono con il segnalino «azione usata» su [b]Costruisci Monumento[/b].
+
+[b]Nuovi eroi[/b]: Cassandra (benedizioni), Odisseo (le città gli costano 1 di popolazione in meno), Cleito (si cura invece di muoversi), Ettore (i fortificati danno +1)."""},
+		{"t": "Reworked: il turno", "c": """[b]Azioni normali, in quest'ordine[/b] (puoi saltarle, ma non tornare indietro):
+1. [b]Preghiera[/b] (un sacerdote a un monumento: +1 all'attributo e il potere del livello).
+2. [b]Movimento dell'eroe[/b] (oppure Cleito si cura). Chi compie un'impresa resta «stanco» fino a fine turno: non caccia, non marcia, non sfida.
+3. [b]Movimento degli opliti[/b]: fino a [b]Comando[/b] opliti, ognuno fino a [b]Velocità[/b] regioni; non si attraversano regioni nemiche o neutrali con opliti nemici (ma ci si può fermare).
+4. [b]Sfida fra eroi[/b]: se il tuo eroe è con un eroe che ha almeno una Gloria. Se rifiuta, ti cede una Gloria; se accetta, l'avversario pesca 1 carta + 1 per ogni suo oplita lì, e ognuno parte dalla sua Forza (+1 se controlla la regione). A turno si giocano carte: conta solo il valore, almeno una a testa, non più della Velocità. Chi vince prende una Gloria (quella della Terra della sfida, se c'è); se perde lo sfidante senza Glorie subisce un infortunio.
+Gli artefatti si usano quando vuoi.
+
+[b]Azione speciale[/b], poi il segnalino passa: se avevi quello su Costruisci Monumento, si sposta sull'azione appena fatta (così nessuno costruisce due turni di fila).
+- [b]Caccia[/b]: puoi anche, invece, [b]attivare un mostro[/b] qualsiasi.
+- [b]Usurpazione[/b]: oltre che con la Gloria, puoi prendere una regione [b]neutrale[/b] se la tua [b]Forza supera la popolazione[/b] e non ci sono altri eroi.
+
+[b]Fine del turno[/b]: scarti fino al tuo [b]Comando[/b] (al massimo 5; +1 a chi controlla Troia), si rimettono le carte scoperte e solo ora si controlla la vittoria.
+
+[b]Pescare[/b]: puoi prendere le carte scoperte o pescare dal mazzo; dopo aver pescato dal mazzo, in quell'azione non puoi più prendere le scoperte."""},
+		{"t": "Reworked: monumenti e mostri", "img": "mostri/plancia_tifone", "c": """[b]Costruisci Monumento[/b]
+1. Un monumento sale di livello (non oltre il 5) e [b]ottieni subito i suoi effetti[/b], come se avessi pregato. Al livello 5 scatta il Re dei Re: dopo altre 3 tue azioni speciali vince chi controlla la regione del monumento.
+2. Tutti i sacerdoti lasciano i monumenti; tu prendi 1 sacerdote per ogni tuo tempio.
+3. [b]Evento[/b]: scegli uno dei 2 eventi scoperti o pesca dal mazzo (le evoluzioni pescate si applicano subito). Compare il primo mostro libero del livello indicato, nella regione della carta; poi si attivano tutti i mostri del livello di sinistra, poi quelli del livello di destra.
+4. Le imprese vuote si riempiono, tutti riprendono le azioni (con il segnalino su Costruisci Monumento), gli artefatti si ricaricano e le carte scoperte si rinnovano.
+
+[b]Attivazione di un mostro[/b] (al posto del dado): fa il suo [b]attacco alla regione[/b] se può farlo per intero; altrimenti [b]calpesta[/b] (va in una regione confinante e uccide 1 oplita); se non può, [b]si muove[/b]. Troia non è mai bersaglio.
+
+[b]La caccia Reworked[/b]: peschi carte pari alla Forza. Ogni round [b]prima attacca il mostro[/b] (il giocatore a sinistra sceglie fra 2 carte attacco), poi colpisci tu. Se non infliggi ferite la caccia finisce e subisci un infortunio. Poi peschi 2 carte se ti sei difeso, 1 se no.
+- Mostro ucciso: prendi il suo artefatto, [b]tutti[/b] i premi delle tue ferite e la Gloria della Terra; il [b]trofeo[/b] va a chi gli ha inflitto più ferite (a parità decidi tu).
+- Caccia fallita: un solo premio delle ferite inflitte.
+
+[b]Mostri nuovi[/b]: Ceto, Chirone (opzione), Sirena, Talos, Satiro, Aracne, Tifone e Pitone, ognuno con la sua plancia (toccala nella riga «Mostri»)."""},
+		{"t": "Reworked: vittoria, templi e carte", "img": "carte/tempio_tr0", "c": """[b]Condizioni di vittoria[/b] (controllate solo alla fine del tuo turno):
+- [b]Signore della Guerra[/b]: 2 Terre (3 in due giocatori).
+- [b]Prediletto degli Dei[/b]: 5 regioni con un tempio (4 in due giocatori).
+- [b]Ammazzamostri[/b]: 3 trofei.
+- [b]Cercatore di Gloria[/b] (nuova): 4 Segnalini Gloria.
+- [b]Re dei Re[/b]: come sopra.
+
+[b]Templi e benedizioni[/b]: la carta Tempio Reworked indica quali templi fanno partire una [b]Scelta di Benedizioni[/b] (al massimo 3 in tutta la partita). A partire da chi ha costruito, ognuno prende una benedizione scoperta, oppure un sacerdote. Le benedizioni rimaste prendono un cubetto rosso: chi le prende più avanti pesca anche una carta combattimento. Cassandra può poi scambiare la sua con una scoperta dello stesso dio.
+L'[b]Oracolo di Delfi[/b] dà il premio scritto sulla carta Tempio (tocca la carta per leggerlo).
+Alcune benedizioni della scatola base escono dal gioco (Armeria, Sostegno, Volontari, ...).
+
+[b]Carte nuove[/b]: Offerte agli dei (sacerdote se vinci dove c'è un santuario o un tempio), Attacco improvviso (vale 7 se è la prima carta della battaglia), Carica finale (se attacchi, la battaglia finisce subito), Ritirata tattica (ti ritiri senza perdite). Nuovi artefatti: Calice d'oro di Elio, Bastone di Tiresia e quelli dei mostri nuovi. Nuove imprese: Salvare Persefone, Le Graie, Il rapimento di Briseide, Il salvataggio di Andromeda, Ridare il potere a Tindaro."""},
 		{"t": "La versione digitale", "c": """[b]Come si gioca qui[/b]
 - A destra il pannello della decisione in corso e, sopra, il Consigliere. In basso la tua mano: le carte sono i comandi (toccale per giocarle in battaglia e in caccia, o per sceglierle). A sinistra i giocatori: tocca un riquadro per vedere plancia, artefatti e benedizioni.
 - Sulla mappa: tocca le regioni evidenziate. Trascina per spostare la vista, pizzica per lo zoom, ruota con due dita (o con il tasto destro del mouse). Il pulsante 3D mostra il tabellone in tre dimensioni.

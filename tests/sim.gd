@@ -17,11 +17,12 @@ func _init() -> void:
 		var gs := []
 		for i in ng:
 			gs.append({"nome": "IA %d" % (i + 1), "tipo": "ia"})
+		var rw := OS.get_environment("RW") == "1"
 		if args.size() > 2 and p == 0:
 			m.registro.connect(func(t, tipo): print("  ", t))
 		var fatto := [false]
 		m.finita.connect(func(g, c): fatto[0] = true)
-		m.partita(gs, {"seme": 1000 + p})
+		m.partita(gs, {"seme": 1000 + p, "regole": {"reworked": rw}})
 		var passi := 0
 		while not m.fine and passi < 200000:
 			await process_frame

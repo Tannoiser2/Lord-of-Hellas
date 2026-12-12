@@ -132,6 +132,18 @@ func decidi(g: int, d: Dictionary) -> Variant:
 			return mossa_opliti(g, d)
 		"battaglia":
 			return battaglia(g, d)
+		"sfida_gioca":
+			var carte: Array = d["carte"]
+			var att := int(d["att"]) == g
+			var mia: int = d["fa"] if att else d["fd"]
+			var sua: int = d["fd"] if att else d["fa"]
+			if not d.get("obbligo", false) and (mia > sua or carte.is_empty()):
+				return "passo"
+			var best = carte[0] if not carte.is_empty() else "passo"
+			for c in carte:
+				if int(Dati.COMBATTIMENTO[c]["forza"]) > int(Dati.COMBATTIMENTO[best]["forza"]):
+					best = c
+			return best
 		"caccia":
 			return caccia(g, d)
 		"difesa":
@@ -170,6 +182,8 @@ func turno(g: int, d: Dictionary) -> Variant:
 				P["fatte"][o["k"]] = true
 				return {"a": "art", "k": o["k"].substr(4)}
 	# 4. eroe
+	if ks.has("normale:cura") and m.infortuni(g) >= 2:
+		return {"a": "normale", "k": "cura"}
 	if ks.has("normale:impresa"):
 		return {"a": "normale", "k": "impresa"}
 	if ks.has("normale:eroe") and not P["fatte"].has("eroe"):
@@ -187,6 +201,13 @@ func turno(g: int, d: Dictionary) -> Variant:
 			return {"a": "normale", "k": "opliti"}
 		if ks.has("ben:volontari"):
 			return {"a": "ben", "k": "volontari"}
+	if ks.has("normale:sfida") and not P["fatte"].has("sfida"):
+		P["fatte"]["sfida"] = true
+		var mio := m.attr(g, "forza") + _somma_migliori(g, m.attr(g, "velocita"))
+		for h in m._sfidabili(g):
+			var suo := m.attr(h, "forza") + 2 + m.op(m.G[g]["pos"], h)
+			if mio > suo or m.G[h]["glorie"].size() >= 3:
+				return {"a": "normale", "k": "sfida"}
 	if ks.has("ben:preghiera_battaglia") and m.G[g]["mano"].size() < 2 and int(m.G[g]["sac"]) > 1:
 		return {"a": "ben", "k": "preghiera_battaglia"}
 	# 6. azione speciale (ricalcolata dopo i movimenti)
@@ -220,6 +241,13 @@ func _usa_artefatto(g: int, a: String) -> bool:
 		"tuono":
 			for mo in m.mostri_in_gioco():
 				if m.ferite_scoperte(mo).size() == 1:
+					return true
+			return false
+		"omphalos", "corona_sirena", "tentacolo":
+			return true
+		"aitne":
+			for r in Dati.TERRE[Dati.terra(pos)]["r"]:
+				if m.R.has(r) and not m.altri_in(r, g).is_empty():
 					return true
 			return false
 		"vaso_pandora":
@@ -565,18 +593,20 @@ func scelta(g: int, d: Dictionary) -> Variant:
 	match cosa:
 		"eroe":
 			var pref := ["achille", "eracle", "elena", "perseo"]
+			if m.rw():
+				pref = ["achille", "ettore", "eracle", "odisseo", "elena", "cleito", "perseo", "cassandra"]
 			if m.rng.randf() < 0.5:
 				pref.shuffle()
 			for e in pref:
 				if ks.has(e):
 					return e
 		"colore":
-			var c: String = {"elena": "blu", "achille": "rosso", "perseo": "verde", "eracle": "giallo"}.get(m.G[g]["eroe"], "")
+			var c: String = {"elena": "blu", "achille": "rosso", "perseo": "verde", "eracle": "giallo", "cassandra": "giallo", "odisseo": "blu", "cleito": "viola", "ettore": "rosso"}.get(m.G[g]["eroe"], "")
 			if ks.has(c):
 				return c
 		"fortifica":
 			return "si" if minaccia(g, d["r"]) > 0 else "no"
-		"egida", "harpe", "caduceo", "freccia_apollo", "ira_eroe", "frecce", "punto_debole", "forza_divina", "corno_minotauro":
+		"lancia_cenere", "bastone_tiresia", "egida", "harpe", "caduceo", "freccia_apollo", "ira_eroe", "frecce", "punto_debole", "forza_divina", "corno_minotauro":
 			return "si"
 		"occhio_graie":
 			var deboli = m.G[g]["mano"].filter(func(c): return Dati.COMBATTIMENTO[c]["forza"] <= 1)
@@ -665,6 +695,16 @@ func scelta(g: int, d: Dictionary) -> Variant:
 		"monumento":
 			return _scegli_monumento(g, ks)
 		"attacco_mostro":
+			if int(d.get("contro", -1)) == g:
+				# Bastone di Tiresia: scelgo io, quindi la più debole
+				var deb = ks[0]
+				var dv := 99
+				for o in opz:
+					var v := int(str(o["n"]).get_slice("(", 1).to_int())
+					if v < dv:
+						dv = v
+						deb = o["k"]
+				return deb
 			var best = ks[0]
 			var bv := -1
 			for o in opz:
@@ -719,6 +759,51 @@ func scelta(g: int, d: Dictionary) -> Variant:
 						best = k
 				return best
 			return ks[0]
+		"terra":
+			# preferisce la Terra del suo colore preferito se libera, altrimenti quella con meno eroi vicini
+			var pref: String = Dati.EROI.get(m.G[g]["eroe"], {}).get("colore_preferito", "")
+			if ks.has(pref):
+				return pref
+			return ks[m.rng.randi_range(0, ks.size() - 1)]
+		"evento":
+			# l'evento che fa più danni ai nemici e meno a sé
+			var best = ks[0]
+			var bv := -999.0
+			for k in ks:
+				var v := 0.0
+				if k == "mazzo":
+					v = 0.0
+				else:
+					var ev: Dictionary = m._evento_rw(k)
+					var r: String = ev["regione"]
+					for h in m.n():
+						var w := float(m.op(r, h)) + (2.0 if m.ctrl(r) == h else 0.0)
+						v += -w * 1.5 if h == g else w
+				if v > bv:
+					bv = v
+					best = k
+			return best
+		"pesca_c":
+			var best = "mazzo"
+			var bv := 2.2
+			for k in ks:
+				if k != "mazzo" and Dati.COMBATTIMENTO.has(k):
+					var v := _pregio(k)
+					if v > bv:
+						bv = v
+						best = k
+			return best
+		"sfida_accetta":
+			var sf: int = int(d.get("sfidante", -1))
+			if sf >= 0 and m.attr(g, "forza") + m.G[g]["mano"].size() * 2 >= m.attr(sf, "forza") + m.G[sf]["mano"].size() * 2:
+				return "si"
+			return "no"
+		"ritirata_tattica":
+			return "no"
+		"cassandra":
+			return ks[ks.size() - 1] if m.rng.randf() < 0.5 else "no"
+		"briseide", "graie", "toro":
+			return "si"
 	for k in ks:
 		if k != "no":
 			return k
@@ -859,3 +944,14 @@ func _pregio(c: String) -> float:
 	if x["arma"] == "scudo":
 		v += 1.5
 	return v
+
+func _somma_migliori(g: int, k: int) -> int:
+	var v := []
+	for c in _m().G[g]["mano"]:
+		v.append(int(Dati.COMBATTIMENTO[c]["forza"]))
+	v.sort()
+	v.reverse()
+	var t := 0
+	for i in mini(k, v.size()):
+		t += v[i]
+	return t

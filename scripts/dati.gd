@@ -18,12 +18,16 @@ static var EVENTI_MOSTRO := {}
 static var TEMPLI: Array = []
 static var AZIONI := {}
 static var ORDINE_TERRE := ["rossa", "gialla", "blu", "verde", "bronzo"]
-const ESERCITI := ["rosso", "blu", "verde", "giallo"]
+static var ESERCITI := ["rosso", "blu", "verde", "giallo"]
+static var E := {}              # espansioni (assets/dati/espansioni.json, scritto da tools/espansioni.py)
+static var BASE := {}           # copia intatta dei dati della scatola base
+static var REWORKED := false    # regole «Reworked» attive nella partita in corso
 const ORDINE_AZIONI := ["preparazione", "caccia", "usurpazione", "tempio", "reclutamento", "marcia", "monumento"]
 const ATTR := ["comando", "forza", "velocita"]
 const NOMI_ATTR := {"comando": "Comando", "forza": "Forza", "velocita": "Velocità"}
-const COLORI := {"rosso": Color("#c8382c"), "blu": Color("#3a7fc0"), "verde": Color("#5f9a2c"), "giallo": Color("#e0b020")}
-const NOMI_COLORI := {"rosso": "Rosso", "blu": "Blu", "verde": "Verde", "giallo": "Giallo"}
+const COLORI := {"rosso": Color("#c8382c"), "blu": Color("#3a7fc0"), "verde": Color("#5f9a2c"), "giallo": Color("#e0b020"),
+	"viola": Color("#8a4ac8"), "marrone": Color("#7a5232")}
+const NOMI_COLORI := {"rosso": "Rosso", "blu": "Blu", "verde": "Verde", "giallo": "Giallo", "viola": "Viola", "marrone": "Marrone"}
 const NOMI_ARMI := {"arco": "Arco", "torcia": "Torcia", "mazza": "Mazza", "ascia": "Ascia", "lancia": "Lancia",
 	"spada": "Spada", "jolly": "Arma energetica", "scudo": "Scudo"}
 
@@ -32,6 +36,94 @@ static func carica() -> void:
 		return
 	var f := FileAccess.open("res://assets/dati/carte.json", FileAccess.READ)
 	D = JSON.parse_string(f.get_as_text())
+	BASE = D.duplicate(true)
+	if FileAccess.file_exists("res://assets/dati/espansioni.json"):
+		E = JSON.parse_string(FileAccess.open("res://assets/dati/espansioni.json", FileAccess.READ).get_as_text())
+	_compila()
+
+## ricostruisce le tabelle per la partita: scatola base, oppure Reworked con le espansioni e la mappa per il numero di giocatori
+static func imposta(regole: Dictionary, n_giocatori: int) -> void:
+	carica()
+	D = BASE.duplicate(true)
+	REWORKED = bool(regole.get("reworked", false))
+	COMBATTIMENTO = {}
+	ATTACCHI = {}
+	IMPRESE = {}
+	EVENTI_MOSTRO = {}
+	ESERCITI = ["rosso", "blu", "verde", "giallo"]
+	ORDINE_TERRE = ["rossa", "gialla", "blu", "verde", "bronzo"]
+	if REWORKED and not E.is_empty():
+		for k in E["EROI_NUOVI"]:
+			D["EROI"][k] = E["EROI_NUOVI"][k]
+		for k in E["MOSTRI_NUOVI"]:
+			D["MOSTRI"][k] = E["MOSTRI_NUOVI"][k]
+		for k in E["ARTEFATTI_NUOVI"]:
+			if k != "vaso_pandora_r":
+				D["ARTEFATTI"][k] = E["ARTEFATTI_NUOVI"][k]
+		# il Reworked toglie dal gioco alcuni artefatti neutrali e alcune benedizioni
+		D["ARTEFATTI"].erase("tromba_fama")
+		for b in E["BENEDIZIONI_TOLTE"]:
+			D["BENEDIZIONI"].erase(b)
+		for c in E["COMBATTIMENTO_NUOVE"]:
+			var x: Dictionary = c.duplicate()
+			x["nome"] = E["EFFETTI_NUOVI"][c["eff"]][0]
+			x["testo"] = E["EFFETTI_NUOVI"][c["eff"]][1]
+			x["su"] = _su_arma(c["arma"])
+			D["COMBATTIMENTO"].append(x)
+		for q in E["IMPRESE_NUOVE"]:
+			D["IMPRESE"].append(q.duplicate(true))
+		for q in D["IMPRESE"]:
+			if E["PREMI_IMPRESE_REWORKED"].has(q["id"]):
+				q.merge(E["PREMI_IMPRESE_REWORKED"][q["id"]], true)
+			if n_giocatori < 6 and q["id"] in ["andromeda", "briseide"] or n_giocatori < 5 and q["id"] in ["graie", "persefone"]:
+				q["regione"] = E["REGIONI_ALTERNATIVE"][q["id"]]
+		for e in E["EVOLUZIONI_NUOVE"]:
+			D["EVENTI_MOSTRO"].append(e)
+		# mappa: Atlantide con 5 giocatori, Troade con 6
+		var nuove := []
+		if n_giocatori >= 5:
+			nuove.append_array(E["TERRE_NUOVE"]["viola"]["regioni"])
+			ESERCITI.append("viola")
+			ORDINE_TERRE.append("viola")
+		if n_giocatori >= 6:
+			nuove.append_array(E["TERRE_NUOVE"]["marrone"]["regioni"])
+			ESERCITI.append("marrone")
+			ORDINE_TERRE.append("marrone")
+		for t in ["viola", "marrone"]:
+			if ORDINE_TERRE.has(t):
+				D["TERRE"][t] = {"n": E["TERRE_NUOVE"][t]["n"], "c": "#8a4ac8" if t == "viola" else "#6a4428", "r": E["TERRE_NUOVE"][t]["regioni"]}
+		for r in nuove:
+			var x: Dictionary = E["REGIONI_NUOVE"][r].duplicate(true)
+			x["vicini"] = []
+			x["mare"] = []
+			D["REGIONI"][r] = x
+		for c in E["CONFINI_NUOVI"]:
+			_collega(c[0], c[1], false)
+		for c in E["ROTTE_NUOVE"]:
+			_collega(c[0], c[1], true)
+	_compila()
+
+static func _collega(a: String, b: String, mare: bool) -> void:
+	if not D["REGIONI"].has(a) or not D["REGIONI"].has(b):
+		return
+	for p in [[a, b], [b, a]]:
+		var r: Dictionary = D["REGIONI"][p[0]]
+		if not r["vicini"].has(p[1]):
+			r["vicini"].append(p[1])
+		if mare and not r["mare"].has(p[1]):
+			r["mare"].append(p[1])
+
+static func _su_arma(arma: String) -> String:
+	for c in BASE["COMBATTIMENTO"]:
+		if c["arma"] == arma:
+			return c["su"]
+	return ""
+
+static func _compila() -> void:
+	COMBATTIMENTO = {}
+	ATTACCHI = {}
+	IMPRESE = {}
+	EVENTI_MOSTRO = {}
 	REGIONI = D["REGIONI"]
 	TERRE = D["TERRE"]
 	MOSTRI = D["MOSTRI"]
