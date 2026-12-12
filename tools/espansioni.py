@@ -406,6 +406,33 @@ PORTI_6 = ['lesbo']
 # imprese che con meno giocatori cambiano regione
 REGIONI_ALTERNATIVE = {'andromeda': 'argolide', 'briseide': 'acaia', 'graie': 'focide', 'persefone': 'epiro'}
 
+# variante «caccia a Crono»: le 7 carte Catena (ferite, effetto passivo quando si rivela, potere attivo per chi la completa)
+CRONO = {
+    'n': 'Crono',
+    'speciale': 'La **Caccia** termina subito: l\'**Eroe** subisce 1 **Infortunio** e il giocatore a sinistra lo mette in una **Regione** qualsiasi.',
+    'regione': 'Infligge 1 **Infortunio** a ogni **Eroe** nella sua **Regione**, poi uccide 1 **Oplita** lì (prima i fortificati).',
+    'passiva': 'Si può cacciare solo con almeno 2 trofei. Se Crono infligge il quarto **Infortunio** a un **Eroe**, gli prende una **Gloria**. Se uccide l\'ultimo **Oplita** di una **Regione**, o si ferma dove non ce ne sono, la **Regione** torna neutrale.',
+}
+CATENE = [
+    {'id': 'kr_scosse', 'n': 'Scosse sotterranee', 'ferite': ['lancia', 'spada'], 'passivo': 'monumento',
+     'attivo': 'Scegli una **Terra**: uccidi 1 **Oplita** in ogni sua **Regione**.'},
+    {'id': 'kr_gaia', 'n': 'Il dono di Gaia', 'ferite': ['ascia', 'spada', 'spada'], 'passivo': 'monumento',
+     'attivo': 'Guarisci 2 **Ferite** di Crono o di un **Mostro**.'},
+    {'id': 'kr_diluvio', 'n': 'Diluvio', 'ferite': ['ascia', 'spada', 'spada'], 'passivo': 'movimento',
+     'attivo': 'Uccidi fino a 2 **Opliti** in Calcidica, Creta ed Eubea.'},
+    {'id': 'kr_falce', 'n': 'Falce', 'ferite': ['arco', 'torcia'], 'passivo': 'terrore',
+     'attivo': 'Attacca una **Regione** confinante con Crono: uccidi tutti gli **Opliti** e distruggi il **Tempio**.'},
+    {'id': 'kr_popolo', 'n': 'Il popolo insorge', 'ferite': ['torcia', 'torcia'], 'passivo': 'movimento',
+     'attivo': 'Scegli una **Regione** senza **Opliti** con un **Segnalino di Controllo**: toglilo.'},
+    {'id': 'kr_richiamo', 'n': 'Richiamo', 'ferite': ['mazza', 'ascia'], 'passivo': 'terrore',
+     'attivo': 'Prendi un **Mostro** non in gioco e mettilo in una **Regione** confinante con Crono.'},
+    {'id': 'kr_ira', 'n': 'Ira di Crono', 'ferite': ['spada', 'mazza'], 'passivo': '',
+     'attivo': 'Solo con 4 o più giocatori: entra in gioco scoperta e va ferita per ultima. Fai un\'azione in più nel tuo turno.'},
+]
+PASSIVI_CRONO = {'monumento': 'Distruzione del monumento: un monumento di livello 2-4 perde un livello.',
+                 'movimento': 'Movimento di Crono: Crono calpesta una regione confinante e la caccia finisce.',
+                 'terrore': 'Terrore: un attributo (maggiore di 1) dell\'eroe che caccia scende di 1.'}
+
 
 def main():
     dati = {k: v for k, v in globals().items() if k.isupper() and k not in ('R',) and not k.startswith('_')}

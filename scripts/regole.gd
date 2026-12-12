@@ -276,6 +276,22 @@ Ogni dio porta il suo artefatto (Tridente, Liuto, Elmo), che va a chi controlla 
 - [b]Troia[/b] ha le mura: chi difende Troia con almeno un oplita ha +2 alla Forza dell'Esercito; chi la controlla ha 1 carta in più nel limite della mano. I mostri non entrano mai a Troia e non la attaccano.
 
 Le condizioni di vittoria restano quelle del Reworked: 2 Terre, 5 templi, 3 mostri, 4 Glorie o il Re dei Re."""},
+		{"t": "Reworked: moduli (1)", "img": "carte/co_cavallo", "c": """Ogni modulo si attiva da solo in [b]Regole opzionali[/b]. Le carte dei moduli in gioco si vedono con il pulsante «Carte dei moduli» sopra le carte scoperte.
+
+[b]Oricalco e costrutti[/b]: un segnalino di oricalco (l'esagono rosso-dorato) in ogni città, tranne Sparta e Troia. L'eroe che finisce lì il suo movimento, senza iniziare o finire un'impresa, lo prende. All'inizio del turno puoi spendere oricalco: 1 per ricaricare un artefatto, oppure il costo di uno dei 3 [b]costrutti[/b] scoperti per usarlo subito (poi esce dal gioco). I costrutti scoperti si rimettono a 3 al Costruisci Monumento.
+
+[b]Potenziamenti dell'esercito[/b]: ogni colore ha 3 potenziamenti. Il primo è quello in alto; il secondo lo scegli fra i due in basso; non ce n'è un terzo. Si ottengono nella Scelta di Benedizioni, al posto della benedizione, oppure al Costruisci Monumento: chi controlla più città (Sparta e Troia valgono 2) potenzia l'esercito, e a parità tutti i pari merito. I potenziamenti presi si leggono nella scheda del giocatore.
+
+[b]Carte Opportunità[/b]: 5 carte scoperte per tutti. Se il tuo eroe ha Velocità 2 o più, nel tuo turno puoi usarne una (una sola per turno); poi esce dal gioco.
+
+[b]Carta di Sparta[/b]: una carta a caso dà un potere a chi ha un oplita fortificato a Sparta (in Laconia): Marcia sfiancante, I più giovani alle armi oppure Addestramento duro."""},
+		{"t": "Reworked: moduli (2)", "img": "mostri/plancia_kronos", "c": """[b]Vaso di Pandora[/b] (serve Zeus): a ogni Costruisci Monumento la calamità in corso viene scartata (alcune hanno un effetto proprio allora), chi ha costruito prende il vaso di Pandora (anche da un altro giocatore) e si rivela la calamità successiva, che resta fino al monumento seguente. Il vaso di Pandora attiva tutti i mostri.
+
+[b]Variante della Scelta di Benedizioni[/b]: tutte le benedizioni in un solo mazzo; nella Scelta ognuno, a partire da chi ha costruito, pesca 2 carte più 1 per ogni tempio che ha costruito, ne tiene una (o prende un sacerdote) e rimette le altre in fondo.
+
+[b]Chirone e l'addestramento[/b]: quando Chirone compare, una carta Addestramento va in uno spazio delle imprese (o aspetta che se ne liberi uno). Si inizia come un'impresa finendo il movimento nella regione di Chirone e [b]mostrando[/b] le carte combattimento con i simboli richiesti dal gradino. Chi la completa la tiene: è una carta combattimento in più, che non conta nel limite della mano e che, dopo l'uso, torna in mano al Costruisci Monumento. Se Chirone muore, l'addestramento finisce.
+
+[b]Caccia a Crono[/b]: con 3 trofei non si vince più. Quando qualcuno ha 2 trofei, sceglie la regione di uno degli eventi scoperti e lì si risveglia [b]Crono[/b], con 4 carte Catena (più l'Ira di Crono, per ultima, con 4 o più giocatori). Si caccia solo con almeno 2 trofei; si feriscono le catene una alla volta: chi spezza una catena la tiene e può usarne il potere «Attivo» nel suo turno; quando si rivela la catena successiva il giocatore a sinistra ne applica l'effetto (movimento di Crono, distruzione di un monumento, terrore). Crono si attiva a ogni Costruisci Monumento: calpesta una regione confinante, infligge un infortunio a ogni eroe lì e uccide un oplita. Se infligge il quarto infortunio a un eroe gli prende una Gloria, che va a chi lo ferisce la volta dopo. Quando cade, vince chi gli ha inflitto più ferite."""},
 		{"t": "La versione digitale", "c": """[b]Come si gioca qui[/b]
 - A destra il pannello della decisione in corso e, sopra, il Consigliere. In basso la tua mano: le carte sono i comandi (toccale per giocarle in battaglia e in caccia, o per sceglierle). A sinistra i giocatori: tocca un riquadro per vedere plancia, artefatti e benedizioni.
 - Sulla mappa: tocca le regioni evidenziate. Trascina per spostare la vista, pizzica per lo zoom, ruota con due dita (o con il tasto destro del mouse). Il pulsante 3D mostra il tabellone in tre dimensioni.

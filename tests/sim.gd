@@ -25,7 +25,7 @@ func _init() -> void:
 		var reg := {"reworked": rw}
 		if OS.get_environment("REGOLE") != "":
 			reg.merge(JSON.parse_string(OS.get_environment("REGOLE")), true)
-		m.partita(gs, {"seme": 1000 + p, "regole": reg})
+		m.partita(gs, {"seme": int(OS.get_environment("SEME")) + p if OS.get_environment("SEME") != "" else 1000 + p, "regole": reg})
 		var passi := 0
 		while not m.fine and passi < 200000:
 			await process_frame

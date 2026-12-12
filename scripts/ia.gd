@@ -210,6 +210,11 @@ func turno(g: int, d: Dictionary) -> Variant:
 				return {"a": "normale", "k": "sfida"}
 	if ks.has("ben:preghiera_battaglia") and m.G[g]["mano"].size() < 2 and int(m.G[g]["sac"]) > 1:
 		return {"a": "ben", "k": "preghiera_battaglia"}
+	# opportunità semplici
+	if ks.has("opp:op_arruolamento") and m.G[g]["mano"].size() >= 3:
+		return {"a": "opp", "k": "op_arruolamento"}
+	if ks.has("opp:op_donazione") and m.G[g]["art"].any(func(a): return not a["carico"]):
+		return {"a": "opp", "k": "op_donazione"}
 	# 6. azione speciale (ricalcolata dopo i movimenti)
 	var sp := scegli_speciale(g)
 	if ks.has("speciale:" + sp):
@@ -348,7 +353,8 @@ func _miglior_marcia(g: int) -> Dictionary:
 func meta_eroe(g: int, speciale: String) -> String:
 	var m := _m()
 	var pos: String = m.G[g]["pos"]
-	var raggio := Dati.entro(pos, m.attr(g, "velocita"))
+	var raggio := Dati.entro(pos, m.attr(g, "velocita")) if pos != "" else Dati.REGIONI.keys()
+	raggio = raggio.filter(func(x): return Dati.REGIONI.has(x))
 	var best := pos
 	var bv := 0.0
 	for r in raggio:
@@ -401,7 +407,7 @@ func meta_eroe(g: int, speciale: String) -> String:
 				lv = v
 				lont = r
 		for q in m.slot_imprese:
-			var r: String = Dati.IMPRESE[q]["regione"]
+			var r: String = m.regione_impresa(q)
 			if m.requisiti_ok(g, Dati.IMPRESE[q]["gradini"][0]):
 				var v := 2.5 - Dati.distanza(pos, r) * 0.4
 				if v > lv:

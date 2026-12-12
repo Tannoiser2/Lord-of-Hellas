@@ -140,6 +140,14 @@ func _pezzo(p: Dictionary, s: float) -> void:
 			if int(p["fort"]) > 0:
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.95, 0.85, 0.5))
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.2, 0.15, 0.05), false, 1.5)
+		"oricalco":
+			# segnalino di oricalco: esagono di metallo rosso-dorato
+			var pts := PackedVector2Array()
+			for i in 6:
+				pts.append(c + Vector2.from_angle(i * TAU / 6.0 + PI / 6.0) * 13 * s)
+			draw_colored_polygon(pts, Color(0.85, 0.42, 0.18))
+			pts.append(pts[0])
+			draw_polyline(pts, Color(1, 0.85, 0.5), 2.0 * s, true)
 		"porto":
 			# porto: un'ancora di bronzo su un disco scuro
 			var col := Color(0.86, 0.68, 0.32)

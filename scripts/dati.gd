@@ -61,6 +61,8 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 		for k in E["ARTEFATTI_NUOVI"]:
 			if k != "vaso_pandora_r":
 				D["ARTEFATTI"][k] = E["ARTEFATTI_NUOVI"][k]
+		if D["ARTEFATTI"].has("vaso_pandora"):
+			D["ARTEFATTI"]["vaso_pandora"]["testo"] = E["ARTEFATTI_NUOVI"]["vaso_pandora_r"]["testo"]
 		# il Reworked toglie dal gioco alcuni artefatti neutrali e alcune benedizioni
 		D["ARTEFATTI"].erase("tromba_fama")
 		for b in E["BENEDIZIONI_TOLTE"]:
@@ -80,6 +82,21 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 				q["regione"] = E["REGIONI_ALTERNATIVE"][q["id"]]
 		for e in E["EVOLUZIONI_NUOVE"]:
 			D["EVENTI_MOSTRO"].append(e)
+		if regole.get("kronos", false):
+			var cr: Dictionary = E["CRONO"].duplicate(true)
+			cr["ferite"] = []
+			cr["premio"] = ""
+			D["MOSTRI"]["kronos"] = cr
+		# addestramento di Chirone: carte che funzionano come imprese e poi come carte combattimento speciali
+		if regole.get("chirone", false):
+			for c in E["ADDESTRAMENTO_CHIRONE"]:
+				var gr := []
+				for armi in c["gradini"]:
+					gr.append({"armi": armi})
+				D["IMPRESE"].append({"id": c["id"], "n": "Addestramento: " + c["n"], "regione": "tessaglia", "gradini": gr, "addestramento": true, "tieni": true,
+					"premio": "Tieni questa carta: è una carta combattimento in più (" + c["arma"] + ", valore " + str(c["forza"]) + ") che non conta nel limite della mano. " + c["testo"]})
+				D["COMBATTIMENTO"].append({"id": c["id"], "arma": c["arma"], "forza": c["forza"], "perdite": c["perdite"], "eff": c["id"],
+					"nome": c["n"], "testo": c["testo"], "su": _su_arma(c["arma"]), "addestramento": true})
 		# dei nuovi in modalità semplice: Poseidone al posto di Atena, Apollo al posto di Ermes, Ade al posto di Zeus
 		var art_dio := {"poseidone": "tridente", "apollo": "liuto_apollo", "ade": "elmo_ade"}
 		var valori := {"poseidone": [0, 2, 3, 4, 4], "apollo": [0, 1, 2, 3, 3], "ade": [0, 1, 2, 3, 3]}

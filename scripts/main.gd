@@ -33,17 +33,25 @@ var posti_conf: Array = []        # [{nome, tipo: umano/ia/online}]
 var num_giocatori := 3
 var guidata := false
 var consigli := true
-var regole_opz := {}             # regole opzionali scelte (Reworked e moduli)
+var regole_opz := {}
+var mostra_moduli := false             # regole opzionali scelte (Reworked e moduli)
 
 ## regole opzionali: [chiave, titolo, descrizione, richiede il Reworked]
 const OPZIONI := [
 	["reworked", "Lords of Hellas Reworked", "Le regole Reworked 1.51 dei fan: imprese segrete, mostri a livelli con il mazzo degli eventi, carte scoperte, Sfida fra eroi, vittoria del Cercatore di Gloria, caccia e movimento rivisti, nuovi eroi, mostri, carte e benedizioni.", false],
 	["bonus_eroi", "Bonus iniziali degli eroi", "Con il Reworked gli eroi partono senza bonus: attiva questa opzione per tenerli.", true],
-	["chirone", "Chirone", "Aggiunge Chirone fra i mostri di livello II (ha regole in più).", true],
 	["porti", "Porti", "Porti a Calcidica, Acarnania, Beozia, Messenia e Creta: gli eroi passano da un porto all'altro come fra regioni confinanti, la Marcia può partire da un porto verso un altro porto. Entrano in gioco la Sirena e Ceto. (Con 5-6 giocatori i porti ci sono sempre.)", true],
 	["dio_poseidone", "Poseidone al posto di Atena", "Monumento di Poseidone in Attica (modalità semplice): +1 al Comando e reclutamento di opliti in una regione con un porto. Il suo mazzo di benedizioni sostituisce quello di Atena.", true],
 	["dio_apollo", "Apollo al posto di Ermes", "Monumento di Apollo in Acarnania (modalità semplice): +1 alla Velocità e, a ogni livello, guarire un infortunio o uccidere un oplita nemico. Benedizioni di Apollo al posto di quelle di Ermes.", true],
 	["dio_ade", "Ade al posto di Zeus", "Monumento di Ade in Tessaglia (modalità semplice): +1 alla Forza e il comando di un mostro (muoverlo, farlo attaccare). Benedizioni di Ade al posto di quelle di Zeus.", true],
+	["oricalco", "Oricalco e costrutti", "Un segnalino di oricalco in ogni città (non Sparta né Troia): lo prende l'eroe che finisce lì il movimento. A inizio turno l'oricalco ricarica gli artefatti o attiva uno dei 3 costrutti scoperti.", true],
+	["potenziamenti", "Potenziamenti dell'esercito", "Ogni colore ha 3 potenziamenti (il primo, poi uno dei due in basso). Si ottengono al posto di una benedizione nella Scelta, oppure al Costruisci Monumento da chi controlla più città.", true],
+	["opportunita", "Carte Opportunità", "5 carte a disposizione di tutti: chi ha Velocità 2 o più può usarne una per turno; poi esce dal gioco.", true],
+	["pandora", "Vaso di Pandora (calamità)", "A ogni Costruisci Monumento chi costruisce prende il vaso di Pandora e si rivela una calamità, che resta fino al monumento successivo. Serve Zeus in gioco.", true],
+	["sparta", "Carta di Sparta", "Una delle 3 carte di Sparta, a caso, dà un potere a chi ha un oplita fortificato a Sparta (Laconia).", true],
+	["kronos", "Caccia a Crono", "Con 3 trofei non si vince più: quando qualcuno ne ha 2, Crono si risveglia con 4 carte Catena (5 con 4 o più giocatori). Si caccia solo con 2 trofei; vince chi gli infligge più ferite. Le catene spezzate danno un potere da usare.", true],
+	["chirone", "Chirone", "Aggiunge Chirone fra i mostri di livello II: quando compare porta le carte Addestramento, imprese che si iniziano nella sua regione mostrando le carte giuste e che danno carte combattimento speciali.", true],
+	["variante_benedizioni", "Variante della Scelta di Benedizioni", "Un unico mazzo di benedizioni: nella Scelta ognuno pesca 2 carte più una per ogni tempio che ha costruito, ne tiene una e rimette le altre in fondo.", true],
 ]
 
 # partita
@@ -299,6 +307,8 @@ func _tocco(e: InputEvent) -> bool:
 	return e is InputEventMouseButton and e.button_index == MOUSE_BUTTON_LEFT and not e.pressed and e.device != InputEvent.DEVICE_ID_EMULATION
 
 func _tex(nome: String) -> Texture2D:
+	if nome == "carte/vaso_pandora" and Dati.REWORKED:
+		nome = "carte/vaso_pandora_r"
 	var p := "res://assets/img/%s.webp" % nome
 	return load(p) if ResourceLoader.exists(p) else null
 
@@ -482,26 +492,32 @@ func _nuova(w: float, h: float) -> void:
 
 func _opzioni(w: float, h: float) -> void:
 	_sfondo(w, h, 0.25)
-	var cw := minf(900.0, w * 0.94)
-	var x := (w - cw) / 2.0
-	var y := h * 0.04
-	_titolo(radice, "Regole opzionali", int(minf(50.0, w / 18.0)), 0, y, w)
-	y += 74
+	var col := 2 if w >= h else 1
+	var cw := minf(1400.0 if col == 2 else 1000.0, w * 0.96)
+	var x0 := (w - cw) / 2.0
+	var y0 := h * 0.03
+	_titolo(radice, "Regole opzionali", int(minf(46.0, w / 20.0)), 0, y0, w)
+	y0 += 64
 	var rw: bool = regole_opz.get("reworked", false)
-	var rh := clampf((h - y - 130) / OPZIONI.size(), 70.0, 120.0)
-	for o in OPZIONI:
+	var righe := ceili(OPZIONI.size() / float(col))
+	var rh := (h - y0 - 100) / righe
+	var lw := (cw - (col - 1) * 12) / col
+	for idx in OPZIONI.size():
+		var o: Array = OPZIONI[idx]
 		var k: String = o[0]
 		var attiva: bool = regole_opz.get(k, false)
 		var ok: bool = not o[3] or rw
-		_pan(radice, x, y, cw, rh - 8, Color(0.1, 0.11, 0.15, 0.92) if ok else Color(0.08, 0.08, 0.1, 0.7), ORO if attiva and ok else ORO.darkened(0.6), 2 if attiva and ok else 1)
-		_btn(radice, "Sì" if attiva else "No", 22, x + 12, y + (rh - 8 - 50) / 2, 86, 50, func():
+		var x := x0 + (idx / righe) * (lw + 12)
+		var y := y0 + (idx % righe) * rh
+		_pan(radice, x, y, lw, rh - 6, Color(0.1, 0.11, 0.15, 0.92) if ok else Color(0.08, 0.08, 0.1, 0.7), ORO if attiva and ok else ORO.darkened(0.6), 2 if attiva and ok else 1)
+		var bh := minf(46.0, rh - 18)
+		_btn(radice, "Sì" if attiva else "No", 20, x + 8, y + (rh - 6 - bh) / 2, 70, bh, func():
 			regole_opz[k] = not regole_opz.get(k, false)
 			_salva_opzioni()
 			sporco = true, ok, ROSSO if attiva else PIETRA2, font_m)
-		_et(radice, o[1], 22, ORO if ok else GRIGIO, x + 114, y + 6, cw - 126, font_m, false, false)
-		_rtl_adatta(radice, o[2] if ok else o[2] + " (serve il Reworked)", 17, x + 114, y + 36, cw - 126, rh - 50, CREMA if ok else GRIGIO)
-		y += rh
-	_btn(radice, "Fatto", 24, (w - 260) / 2, h - 86, 260, 60, func():
+		_et(radice, o[1], 19, ORO if ok else GRIGIO, x + 88, y + 3, lw - 96, font_m, false, false)
+		_rtl_adatta(radice, o[2] if ok else o[2] + " (serve il Reworked)", 15, x + 88, y + 28, lw - 96, rh - 38, CREMA if ok else GRIGIO, 10)
+	_btn(radice, "Fatto", 24, (w - 260) / 2, h - 80, 260, 58, func():
 		schermo = "nuova"
 		sporco = true, true, ROSSO, font_m)
 
@@ -815,6 +831,8 @@ func _tavolo(w: float, h: float) -> void:
 		_diario(w, h)
 	if mostro_dett != "":
 		_mostro_dettaglio(w, h)
+	if mostra_moduli:
+		_moduli(w, h)
 	if zoom_carta != "":
 		_zoom(w, h)
 	if sipario >= 0 and not ospite:
@@ -829,7 +847,7 @@ func _mia(d: Dictionary) -> bool:
 # ------------------------------------------------------------------ barra in alto
 func _barra(w: float) -> void:
 	_pan(radice, 0, 0, w, TOP, Color(0.04, 0.05, 0.07), Color(0, 0, 0, 0), 0, 0)
-	var g := motore.turno_di
+	var g = motore.turno_di
 	var testo := "Giro %d  -  turno di %s" % [motore.giro, motore.chi(g)] if motore.G[g]["eroe"] != "" else "Scelta degli eroi"
 	_et(radice, testo, 22, ORO2, 14, (TOP - 30) / 2, L_W + 200, font_m, false, false)
 	var ult := ""
@@ -862,15 +880,15 @@ func _cambia_vista() -> void:
 # ------------------------------------------------------------------ i giocatori (colonna a sinistra)
 func _giocatori(x: float, y: float, w: float, h: float) -> void:
 	_pan(radice, x, y, w, h, Color(0.07, 0.08, 0.11), Color(0, 0, 0, 0), 0, 0)
-	var n := motore.n()
-	var bh := (h - 8) / n
+	var n = motore.n()
+	var bh = (h - 8) / n
 	for g in n:
 		_scheda(g, x + 6, y + 4 + g * bh, w - 12, bh - 6)
 
 func _scheda(g: int, x: float, y: float, w: float, h: float) -> void:
 	var G: Dictionary = motore.G[g]
 	var col: Color = Dati.COLORI.get(G["colore"], GRIGIO)
-	var attivo := motore.turno_di == g
+	var attivo = motore.turno_di == g
 	var p := _pan(radice, x, y, w, h, Color(0.1, 0.115, 0.15), col if attivo else col.darkened(0.55), 3 if attivo else 2, 10)
 	p.gui_input.connect(func(e):
 		if _tocco(e):
@@ -893,7 +911,7 @@ func _scheda(g: int, x: float, y: float, w: float, h: float) -> void:
 	var i := 0
 	for a in Dati.ATTR:
 		var ferito: bool = G["inf"][a]
-		var v := motore.attr(g, a)
+		var v = motore.attr(g, a)
 		var b := _pan(p, tx + i * aw, ay, aw - 4, fs * 2.2, Color(0.5, 0.1, 0.1) if ferito else Color(0.16, 0.18, 0.23), Color(0, 0, 0, 0), 0, 6)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		_et(b, {"comando": "COM", "forza": "FOR", "velocita": "VEL"}[a], fs - 5, GRIGIO, 0, 0, aw - 4, font_m, true, false)
@@ -922,6 +940,10 @@ func _scheda(g: int, x: float, y: float, w: float, h: float) -> void:
 			_img(p, "mostri/" + m, ix, iy - 4, 30, 30)
 			ix += 30
 		var extra := "%d art. / %d bened." % [G["art"].size(), G["ben"].size()]
+		if int(G.get("ori", 0)) > 0:
+			extra += " / %d oricalco" % int(G["ori"])
+		if not G.get("pot", []).is_empty():
+			extra += " / %d potenz." % G["pot"].size()
 		if G["impresa"].size() > 0:
 			extra = "Impresa: %s (%d)" % [Dati.IMPRESE[G["impresa"]["id"]]["n"], int(G["impresa"]["gr"]) + 1]
 		_et(p, extra, fs - 5, ORO, ix + 4, iy + 2, w - ix - 10, font_b, false, false)
@@ -946,7 +968,7 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 	var p := _pan(radice, x, y, w, h, Color(0.09, 0.1, 0.13), ORO.darkened(0.6), 1, 10)
 	# i mostri sulla mappa: tocca per vedere la plancia, le ferite e le evoluzioni
 	_et(p, "Mostri", 17, Color(0.85, 0.6, 1.0), 8, 2, 80, font_m)
-	var mm := motore.mostri_in_gioco()
+	var mm = motore.mostri_in_gioco()
 	var ms := minf(54.0, (w - 90) / maxf(1, mm.size()) - 4)
 	var i := 0
 	for m in mm:
@@ -968,7 +990,7 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 		_et(p, "nessun mostro sulla mappa", 15, GRIGIO, 90, 6, w - 100)
 	var y0 := 2 + 54 + 4
 	_et(p, "Imprese", 17, ORO2, 8, y0, w * 0.6, font_m)
-	var rw := motore.rw()
+	var rw = motore.rw()
 	var cw := _carta_dim((w * 0.6 - 20) / 3.0, (h - y0) * (0.33 if rw else 0.5))
 	# la carta Tempio di questa partita (quali templi danno la Scelta di Benedizioni, premio dell'Oracolo)
 	var tx0 := 8 + 3 * (cw.x + 4) + 6
@@ -995,6 +1017,11 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 		if not motore.mazzo_q.is_empty():
 			_et(p, "+%d coperte" % motore.mazzo_q.size(), 14, GRIGIO, 84, y0 + 3, 110, font_b, false, false)
 		_et(p, "Scoperte", 17, AZZURRO, 8, my, w - 16, font_m, false, false)
+		var mod := _carte_moduli()
+		if not mod.is_empty():
+			_btn(p, "Carte dei moduli (%d)" % mod.size(), 14, w - 190, my - 2, 182, 24, func():
+				mostra_moduli = true
+				sporco = true, true, PIETRA2, font_m)
 		var sc := []
 		for e in motore.ev_scoperti:
 			sc.append(e)
@@ -1567,7 +1594,7 @@ func _mostra_scena(x: float, y: float, w: float, h: float) -> void:
 func _finestra_fine(x: float, y: float, w: float, h: float) -> void:
 	var bw := minf(w * 0.9, 640.0)
 	var p := _pan(radice, x + (w - bw) / 2, y + h * 0.2, bw, 300, Color(0.04, 0.05, 0.08, 0.95), ORO, 3, 16)
-	var g := motore.vincitore
+	var g = motore.vincitore
 	_titolo(p, "%s vince!" % motore.chi(g), 40, 0, 20, bw)
 	_et(p, Motore.NOMI_VITTORIE.get(motore.vittoria, ""), 24, CREMA, 0, 84, bw, font_m, true)
 	_et(p, "%s (%s) dopo %d giri." % [motore.nome(g), motore.chi(g), motore.giro], 20, GRIGIO, 0, 120, bw, font_b, true)
@@ -1605,6 +1632,12 @@ func _dettaglio(w: float, h: float) -> void:
 	righe.append("Segnalini Gloria: %s" % (", ".join(G["glorie"].map(func(t): return Dati.TERRE[t]["n"])) if not G["glorie"].is_empty() else "nessuno"))
 	righe.append("Mostri uccisi: %s" % (", ".join(G["trofei"].map(func(m): return Dati.MOSTRI[m]["n"])) if not G["trofei"].is_empty() else "nessuno"))
 	righe.append("Azioni speciali usate in questo giro: %s" % (", ".join(G["usate"].keys().map(func(a): return Dati.AZIONI[a]["n"])) if not G["usate"].is_empty() else "nessuna"))
+	if int(G.get("ori", 0)) > 0:
+		righe.append("Oricalco: %d" % int(G["ori"]))
+	var testi_pot: Array = Dati.E.get("POTENZIAMENTI", {}).get(G["colore"], [])
+	for i in G.get("pot", []):
+		if int(i) < testi_pot.size():
+			righe.append("Potenziamento: %s" % Dati.pulito(testi_pot[int(i)]))
 	_et(p, "\n".join(righe), 18, CREMA, tx, 66, w - tx - 20)
 	var y := ph + 40
 	var cw := _carta_dim(150, h - y - 40)
@@ -1747,6 +1780,45 @@ func _diario(w: float, h: float) -> void:
 		_et(p, r[0], fs, col, 12, yy, dw - 24, font_b, false, false)
 		yy += fs * 1.35
 
+## carte dei moduli opzionali in gioco: [id, didascalia]
+func _carte_moduli() -> Array:
+	var l := []
+	var X: Dictionary = motore.X
+	if X.get("cal", "") != "":
+		l.append([X["cal"], "Calamità in corso"])
+	if X.has("sparta"):
+		l.append([X["sparta"], "Carta di Sparta"])
+	for c in X.get("scop_co", []):
+		l.append([c, "Costrutto (%d oricalco)" % int(Motore.dati_di("COSTRUTTI", c)["costo"])])
+	for c in X.get("opp", []):
+		l.append([c, "Opportunità"])
+	return l
+
+func _moduli(w: float, h: float) -> void:
+	var p := _pan(radice, 0, 0, w, h, Color(0, 0, 0, 0.85), Color(0, 0, 0, 0), 0, 0)
+	p.gui_input.connect(func(e):
+		if _tocco(e):
+			mostra_moduli = false
+			sporco = true)
+	var l := _carte_moduli()
+	_titolo(p, "Carte dei moduli", 40, 0, 20, w)
+	if l.is_empty():
+		return
+	var col := mini(l.size(), 5)
+	var righe := ceili(l.size() / float(col))
+	var cw := minf((w - 40) / col - 12, ((h - 120) / righe - 40) * 0.7)
+	var chh := cw / 0.7
+	var x0 := (w - col * (cw + 12)) / 2
+	for i in l.size():
+		var id: String = l[i][0]
+		var x := x0 + (i % col) * (cw + 12)
+		var y := 90 + (i / col) * (chh + 40)
+		_img(p, "carte/" + id, x, y, cw, chh, func():
+			mostra_moduli = false
+			zoom_carta = id
+			sporco = true)
+		_et(p, l[i][1], 15, ORO2, x, y + chh + 4, cw, font_m, true, false)
+
 func _zoom(w: float, h: float) -> void:
 	var p := _pan(radice, 0, 0, w, h, Color(0, 0, 0, 0.82), Color(0, 0, 0, 0), 0, 0)
 	p.gui_input.connect(func(e):
@@ -1781,7 +1853,7 @@ func _sipario(w: float, h: float) -> void:
 func _avvia_replay() -> void:
 	if foto_iniziale.is_empty():
 		return
-	var ombra := Motore.new()
+	var ombra = Motore.new()
 	ombra.finti = true
 	add_child(ombra)
 	ombra.applica_foto(foto_iniziale.duplicate(true))
@@ -2304,7 +2376,7 @@ func _prova(cosa: String) -> void:
 		sporco = true
 	if par.has("mostro"):
 		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout
-		var mm := motore.mostri_in_gioco()
+		var mm = motore.mostri_in_gioco()
 		if not mm.is_empty():
 			mostro_dett = mm[0]
 		sporco = true

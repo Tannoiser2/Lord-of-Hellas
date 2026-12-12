@@ -42,8 +42,11 @@ static func elenco(m: Motore) -> Array:
 		var j := m.mostri_in(r).find(mo)
 		l.append({"k": "mostro_" + mo, "tipo": "mostro", "img": "mostri/" + mo, "p": Dati.pos(r) + Vector2(46 + j * 30, -40), "r": r, "m": mo})
 	for q in m.slot_imprese:
-		var r: String = Dati.IMPRESE[q]["regione"]
+		var r: String = m.regione_impresa(q)
 		l.append({"k": "impresa_" + q, "tipo": "impresa", "img": "carte/" + q, "p": Dati.pos(r) + Vector2(-8, -66), "r": r, "q": q})
+	for r in m.X.get("ori", []):
+		if Dati.REGIONI.has(r):
+			l.append({"k": "ori_" + r, "tipo": "oricalco", "p": Dati.pos(r) + Vector2(52, 30), "r": r})
 	for r in Dati.PORTI:
 		if Dati.REGIONI.has(r):
 			l.append({"k": "porto_" + r, "tipo": "porto", "p": Dati.pos(r) + Vector2(-58, 34), "r": r})

@@ -246,6 +246,17 @@ func _crea(p: Dictionary) -> Node3D:
 				f.position = Vector3(0, 0.03, 0.1)
 				n.add_child(f)
 			return n
+		"oricalco":
+			var oc := MeshInstance3D.new()
+			var cyo := CylinderMesh.new()
+			cyo.top_radius = 0.1
+			cyo.bottom_radius = 0.1
+			cyo.height = 0.04
+			cyo.radial_segments = 6
+			oc.mesh = cyo
+			oc.material_override = _mat_col(Color(0.85, 0.42, 0.18))
+			oc.position.y = 0.02
+			return oc
 		"porto":
 			if mesh_porto == null:
 				return null
