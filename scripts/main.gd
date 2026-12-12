@@ -1475,14 +1475,17 @@ func _dettaglio(w: float, h: float) -> void:
 		if _tocco(e):
 			dettaglio = -1
 			sporco = true)
-	var pw := minf(w * 0.56, (h * 0.31) * 1653.0 / 602.0)
+	var pw := minf(w * 0.6, (h - 290) * 1653.0 / 1182.0)
 	var ph := pw * 602.0 / 1653.0
 	if G["eroe"] != "":
 		_img(p, "eroi/plancia_" + G["eroe"], 20, 20, pw, ph)
 	# sotto, la plancia dell'esercito con i segnalini: azioni usate, sacerdoti, attributi
+	# le due plance si incastrano come sul tavolo: la parte alta della plancia dell'esercito
+	# entra nell'incavo in basso a destra della plancia dell'eroe (496 px sulla scala originale)
+	var k := pw / 1653.0
 	var ah := pw * 686.0 / 1653.0
-	_plancia_armata(p, g, 20, 28 + ph, pw, ah)
-	ph += ah + 8
+	_plancia_armata(p, g, 20, 20 + 496.0 * k, pw, ah)
+	ph = 496.0 * k + ah
 	var tx := pw + 40
 	_et(p, "%s - %s" % [motore.chi(g), G["nome"]], 28, ORO2, tx, 20, w - tx - 20, font_t)
 	var righe := []
