@@ -24,6 +24,7 @@ var lampi: Array = []
 var t := 0.0
 var mesh_tempio: Mesh
 var mesh_delfi: Mesh
+var mesh_porto: Mesh
 var mat_pietra: StandardMaterial3D
 var M: Motore
 
@@ -88,6 +89,8 @@ func _ready() -> void:
 		mesh_tempio = load("res://assets/modelli/tempio.obj")
 	if ResourceLoader.exists("res://assets/modelli/delfi.obj"):
 		mesh_delfi = load("res://assets/modelli/delfi.obj")
+	if ResourceLoader.exists("res://assets/modelli/porto.obj"):
+		mesh_porto = load("res://assets/modelli/porto.obj")
 	cam = Camera3D.new()
 	cam.fov = 40
 	vp.add_child(cam)
@@ -238,6 +241,17 @@ func _crea(p: Dictionary) -> Node3D:
 				f.position = Vector3(0, 0.03, 0.1)
 				n.add_child(f)
 			return n
+		"porto":
+			if mesh_porto == null:
+				return null
+			var mp := MeshInstance3D.new()
+			mp.mesh = mesh_porto
+			mp.material_override = mat_pietra
+			var abp := mesh_porto.get_aabb()
+			var sp := 0.32 / maxf(0.001, maxf(abp.size.x, abp.size.z))
+			mp.scale = Vector3(sp, sp, sp)
+			mp.position.y = -abp.position.y * sp
+			return mp
 		"tempio", "delfi":
 			var me: Mesh = mesh_delfi if p["tipo"] == "delfi" and mesh_delfi else mesh_tempio
 			if me == null:

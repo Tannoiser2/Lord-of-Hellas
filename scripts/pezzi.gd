@@ -44,7 +44,10 @@ static func elenco(m: Motore) -> Array:
 	for q in m.slot_imprese:
 		var r: String = Dati.IMPRESE[q]["regione"]
 		l.append({"k": "impresa_" + q, "tipo": "impresa", "img": "carte/" + q, "p": Dati.pos(r) + Vector2(-8, -66), "r": r, "q": q})
+	for r in Dati.PORTI:
+		if Dati.REGIONI.has(r):
+			l.append({"k": "porto_" + r, "tipo": "porto", "p": Dati.pos(r) + Vector2(-58, 34), "r": r})
 	for mo in m.MON:
-		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": BOX_MONUMENTI[mo], "liv": int(m.MON[mo]["liv"]),
+		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": BOX_MONUMENTI.get(mo, BOX_MONUMENTI.get(str(Dati.MONUMENTI[mo].get("sostituisce", "zeus")), Vector2(675, 425))), "liv": int(m.MON[mo]["liv"]),
 			"sac": m.MON[mo]["sac"].map(func(x): return Dati.COLORI[m.G[int(x)]["colore"]]), "m": mo})
 	return l

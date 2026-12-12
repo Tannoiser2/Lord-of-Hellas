@@ -40,6 +40,10 @@ const OPZIONI := [
 	["reworked", "Lords of Hellas Reworked", "Le regole Reworked 1.51 dei fan: imprese segrete, mostri a livelli con il mazzo degli eventi, carte scoperte, Sfida fra eroi, vittoria del Cercatore di Gloria, caccia e movimento rivisti, nuovi eroi, mostri, carte e benedizioni.", false],
 	["bonus_eroi", "Bonus iniziali degli eroi", "Con il Reworked gli eroi partono senza bonus: attiva questa opzione per tenerli.", true],
 	["chirone", "Chirone", "Aggiunge Chirone fra i mostri di livello II (ha regole in più).", true],
+	["porti", "Porti", "Porti a Calcidica, Acarnania, Beozia, Messenia e Creta: gli eroi passano da un porto all'altro come fra regioni confinanti, la Marcia può partire da un porto verso un altro porto. Entrano in gioco la Sirena e Ceto. (Con 5-6 giocatori i porti ci sono sempre.)", true],
+	["dio_poseidone", "Poseidone al posto di Atena", "Monumento di Poseidone in Attica (modalità semplice): +1 al Comando e reclutamento di opliti in una regione con un porto. Il suo mazzo di benedizioni sostituisce quello di Atena.", true],
+	["dio_apollo", "Apollo al posto di Ermes", "Monumento di Apollo in Acarnania (modalità semplice): +1 alla Velocità e, a ogni livello, guarire un infortunio o uccidere un oplita nemico. Benedizioni di Apollo al posto di quelle di Ermes.", true],
+	["dio_ade", "Ade al posto di Zeus", "Monumento di Ade in Tessaglia (modalità semplice): +1 alla Forza e il comando di un mostro (muoverlo, farlo attaccare). Benedizioni di Ade al posto di quelle di Zeus.", true],
 ]
 
 # partita
@@ -537,6 +541,9 @@ func _inizia_partita(conf: Array = []) -> void:
 	opz["regole"] = _regole_partita()
 	if par.has("rw"):
 		opz["regole"]["reworked"] = true
+	if par.has("opz"):
+		for k in str(par["opz"]).split(","):
+			opz["regole"][k] = true
 	motore.partita(gs, opz)
 
 func _nuovo_motore() -> void:
@@ -1003,12 +1010,12 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 		my += 22 + sh + 6
 	var mw := (w - 16) / 3.0
 	i = 0
-	for m in ["zeus", "atena", "ermes"]:
+	for m in motore.MON.keys():
 		var liv := int(motore.MON[m]["liv"])
 		var bx := 8 + i * mw
 		var b := _pan(p, bx, my, mw - 6, h - my - 8, Color(0.13, 0.14, 0.18), Color(Dati.MONUMENTI[m]["colore"]), 2, 8)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_et(b, "%s  %d/5" % [Dati.MONUMENTI[m]["n"], liv], 16, CREMA, 0, 2, mw - 6, font_m, true, false)
+		_et(b, "%s %d/5" % [Dati.MONUMENTI[m]["n"], liv], 16 if str(Dati.MONUMENTI[m]["n"]).length() <= 6 else 13, CREMA, 0, 2 if str(Dati.MONUMENTI[m]["n"]).length() <= 6 else 4, mw - 6, font_m, true, false)
 		var pot: String = Dati.MONUMENTI[m]["poteri"][liv - 1] if liv > 1 else "Solo +1 all'attributo."
 		var rp := _rtl_adatta(b, "[center]" + pot + "[/center]", 13, 4, 24, mw - 14, h - my - 8 - 28, GRIGIO, 9)
 		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE

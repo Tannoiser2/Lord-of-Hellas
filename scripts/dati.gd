@@ -21,6 +21,7 @@ static var ORDINE_TERRE := ["rossa", "gialla", "blu", "verde", "bronzo"]
 static var ESERCITI := ["rosso", "blu", "verde", "giallo"]
 static var E := {}              # espansioni (assets/dati/espansioni.json, scritto da tools/espansioni.py)
 static var BASE := {}           # copia intatta dei dati della scatola base
+static var PORTI: Array = []      # regioni con un porto (regola dei porti del Reworked)
 static var REWORKED := false    # regole «Reworked» attive nella partita in corso
 const ORDINE_AZIONI := ["preparazione", "caccia", "usurpazione", "tempio", "reclutamento", "marcia", "monumento"]
 const ATTR := ["comando", "forza", "velocita"]
@@ -79,6 +80,42 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 				q["regione"] = E["REGIONI_ALTERNATIVE"][q["id"]]
 		for e in E["EVOLUZIONI_NUOVE"]:
 			D["EVENTI_MOSTRO"].append(e)
+		# dei nuovi in modalità semplice: Poseidone al posto di Atena, Apollo al posto di Ermes, Ade al posto di Zeus
+		var art_dio := {"poseidone": "tridente", "apollo": "liuto_apollo", "ade": "elmo_ade"}
+		var valori := {"poseidone": [0, 2, 3, 4, 4], "apollo": [0, 1, 2, 3, 3], "ade": [0, 1, 2, 3, 3]}
+		for d in ["poseidone", "apollo", "ade"]:
+			if not regole.get("dio_" + d, false):
+				continue
+			var x: Dictionary = E["DEI"][d]
+			var via: String = x["sostituisce"]
+			var mon: Dictionary = D["MONUMENTI"][via].duplicate(true)
+			D["MONUMENTI"].erase(via)
+			var pot := [""]
+			for i in range(1, 5):
+				pot.append(pulito(x["poteri"][i]))
+			mon["n"] = x["n"]
+			mon["colore"] = x["colore"]
+			mon["poteri"] = pot
+			mon["valori"] = valori[d]
+			mon["artefatto"] = art_dio[d]
+			mon["sostituisce"] = via
+			D["MONUMENTI"][d] = mon
+			D["ARTEFATTI"][art_dio[d]] = E["ARTEFATTI_DEI"][art_dio[d]]
+			# benedizioni: via quelle del dio sostituito, dentro quelle del nuovo
+			for b in D["BENEDIZIONI"].keys():
+				if D["BENEDIZIONI"][b]["dio"] == via:
+					D["BENEDIZIONI"].erase(b)
+			for b in E["BENEDIZIONI_NUOVE"]:
+				if E["BENEDIZIONI_NUOVE"][b]["dio"] == d:
+					D["BENEDIZIONI"][b] = E["BENEDIZIONI_NUOVE"][b]
+		# porti
+		D["PORTI"] = []
+		if regole.get("porti", false) or n_giocatori >= 5:
+			D["PORTI"] = E["PORTI"].duplicate()
+			if n_giocatori >= 5:
+				D["PORTI"].append_array(E["PORTI_5"])
+			if n_giocatori >= 6:
+				D["PORTI"].append_array(E["PORTI_6"])
 		# mappa: Atlantide con 5 giocatori, Troade con 6
 		var nuove := []
 		if n_giocatori >= 5:
@@ -133,6 +170,7 @@ static func _compila() -> void:
 	BENEDIZIONI = D["BENEDIZIONI"]
 	TEMPLI = D["TEMPLI"]
 	AZIONI = D["AZIONI"]
+	PORTI = D.get("PORTI", [])
 	for c in D["COMBATTIMENTO"]:
 		c["forza"] = int(c["forza"])
 		c["perdite"] = int(c["perdite"])
@@ -190,14 +228,18 @@ static func distanza(a: String, b: String) -> int:
 				coda.append(v)
 	return 99
 
-static func entro(a: String, passi: int) -> Array:
+## con_porti: gli eroi passano da un porto a qualsiasi altro porto come se fossero confinanti
+static func entro(a: String, passi: int, con_porti := false) -> Array:
 	var vis := {a: 0}
 	var coda := [a]
 	while not coda.is_empty():
 		var x: String = coda.pop_front()
 		if vis[x] >= passi:
 			continue
-		for v in vicini(x):
+		var vv: Array = vicini(x)
+		if con_porti and PORTI.has(x):
+			vv = vv + PORTI
+		for v in vv:
 			if not vis.has(v):
 				vis[v] = vis[x] + 1
 				coda.append(v)

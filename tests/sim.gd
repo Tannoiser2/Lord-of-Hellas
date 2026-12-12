@@ -22,7 +22,10 @@ func _init() -> void:
 			m.registro.connect(func(t, tipo): print("  ", t))
 		var fatto := [false]
 		m.finita.connect(func(g, c): fatto[0] = true)
-		m.partita(gs, {"seme": 1000 + p, "regole": {"reworked": rw}})
+		var reg := {"reworked": rw}
+		if OS.get_environment("REGOLE") != "":
+			reg.merge(JSON.parse_string(OS.get_environment("REGOLE")), true)
+		m.partita(gs, {"seme": 1000 + p, "regole": reg})
 		var passi := 0
 		while not m.fine and passi < 200000:
 			await process_frame

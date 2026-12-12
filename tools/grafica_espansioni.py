@@ -302,9 +302,42 @@ def templi():
         P.salva(im, 'carte/tempio_' + t['id'])
 
 
+# ------------------------------------------------------------------ dei nuovi: benedizioni, artefatti, monumenti
+DECK_DIO = {'apollo': 'Apollo', 'ade': 'Hades', 'efesto': 'Hephaestus', 'poseidone': 'Poseidon'}
+ART_DIO = {'liuto_apollo': 0, 'martello_efesto': 1, 'elmo_ade': 2, 'tridente': 3}
+MON_DIO = {'apollo': 'Apollo', 'ade': 'Hades', 'poseidone': 'Poseidon', 'efesto': 'Hephestus'}
+
+
+def dei():
+    for k, b in E['BENEDIZIONI_NUOVE'].items():
+        im = apri(SB + 'Blessing_Cards/%s_Blessing_Deck/00_.png' % DECK_DIO[b['dio']])
+        im = im.resize((693, int(im.height * 693 / im.width)), Image.LANCZOS)
+        P.cancella(im, (0.06, 0.08, 0.94, 0.27), soglia_v=120, soglia_s=150, allarga=3)
+        P.scrivi(im, (0.08, 0.11, 0.92, 0.25), b['n'].upper(), 40, reg='Kanit-SemiBold.ttf', bold='Kanit-SemiBold.ttf')
+        P.cancella(im, (0.08, 0.32, 0.93, 0.86), soglia_v=120, soglia_s=150, allarga=3)
+        P.scrivi(im, (0.1, 0.36, 0.92, 0.82), b['testo'], 34)
+        P.salva(im, 'carte/' + k)
+    for k, i in ART_DIO.items():
+        a = E['ARTEFATTI_DEI'][k]
+        im = apri(SB + 'God_Cards/%02d_.png' % i)
+        im = im.resize((493, int(im.height * 493 / im.width)), Image.LANCZOS)
+        P.cancella(im, (0.06, 0.015, 0.94, 0.13), soglia_v=110, soglia_s=150, allarga=3)
+        P.scrivi(im, (0.1, 0.035, 0.9, 0.115), a['n'].upper(), 32, reg='Kanit-SemiBold.ttf', bold='Kanit-SemiBold.ttf')
+        P.cancella(im, (0.1, 0.52, 0.9, 0.92), soglia_v=120, soglia_s=150, allarga=3)
+        P.scrivi(im, (0.11, 0.53, 0.89, 0.9), a['testo'], 28)
+        P.salva(im, 'carte/' + k)
+    for k, en in MON_DIO.items():
+        f = scontorna(Image.open(SB + 'God_Monuments/Monument_of_%s.png' % en))
+        bb = f.getbbox()
+        if bb:
+            f = f.crop(bb)
+        f.thumbnail((900, 900), Image.LANCZOS)
+        f.save(P.OUT + 'monumenti/' + k + '.webp', 'WEBP', quality=88, method=4)
+
+
 if __name__ == '__main__':
     tutti = {'eventi': eventi, 'evoluzioni': evoluzioni, 'imprese': imprese, 'combattimento': combattimento, 'mostri': mostri,
-             'artefatti': artefatti, 'eroi': eroi, 'templi': templi}
+             'artefatti': artefatti, 'eroi': eroi, 'templi': templi, 'dei': dei}
     for p in (PASSI or list(tutti)):
         print('...', p)
         tutti[p]()

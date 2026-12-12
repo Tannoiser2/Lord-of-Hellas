@@ -254,6 +254,17 @@ L'[b]Oracolo di Delfi[/b] dà il premio scritto sulla carta Tempio (tocca la car
 Alcune benedizioni della scatola base escono dal gioco (Armeria, Sostegno, Volontari, ...).
 
 [b]Carte nuove[/b]: Offerte agli dei (sacerdote se vinci dove c'è un santuario o un tempio), Attacco improvviso (vale 7 se è la prima carta della battaglia), Carica finale (se attacchi, la battaglia finisce subito), Ritirata tattica (ti ritiri senza perdite). Nuovi artefatti: Calice d'oro di Elio, Bastone di Tiresia e quelli dei mostri nuovi. Nuove imprese: Salvare Persefone, Le Graie, Il rapimento di Briseide, Il salvataggio di Andromeda, Ridare il potere a Tindaro."""},
+		{"t": "Reworked: porti e nuovi dei", "img": "carte/tridente", "c": """[b]Porti[/b] (opzione «Porti»; con 5-6 giocatori ci sono sempre)
+Ci sono porti in Calcidica, Acarnania, Beozia, Messenia e Creta (più Atlantide Nord con 5 giocatori e Lesbo con 6); sulla mappa li riconosci dall'ancora.
+- Un [b]eroe[/b] in una regione con un porto può andare in qualsiasi altro porto come se fosse confinante (conta un passo).
+- Gli [b]opliti[/b] usano i porti solo con la [b]Marcia[/b]: da un porto verso qualsiasi altro porto.
+- Entrano in gioco la [b]Sirena[/b] (si muove solo fra porti) e [b]Ceto[/b] (in questa versione digitale sta anch'esso nelle regioni con un porto).
+
+[b]Nuovi dei in modalità semplice[/b] (un'opzione per ognuno)
+- [b]Poseidone[/b] al posto di Atena, in Attica: +1 al Comando; ai livelli 2-5 recluti 2, 3, 4, 4 opliti in una tua regione con un porto.
+- [b]Apollo[/b] al posto di Ermes, in Acarnania: +1 alla Velocità; ai livelli 2-5, una, due o tre volte, guarisci un infortunio oppure uccidi un oplita nemico.
+- [b]Ade[/b] al posto di Zeus, in Tessaglia: +1 alla Forza; al livello 2 muovi un mostro, al 3 lo muovi oppure gli fai fare l'attacco alla regione, dal 4 entrambe le cose.
+Ogni dio porta il suo artefatto (Tridente, Liuto, Elmo), che va a chi controlla la regione del monumento, e il suo mazzo di benedizioni, che sostituisce quello del dio rimpiazzato."""},
 		{"t": "La versione digitale", "c": """[b]Come si gioca qui[/b]
 - A destra il pannello della decisione in corso e, sopra, il Consigliere. In basso la tua mano: le carte sono i comandi (toccale per giocarle in battaglia e in caccia, o per sceglierle). A sinistra i giocatori: tocca un riquadro per vedere plancia, artefatti e benedizioni.
 - Sulla mappa: tocca le regioni evidenziate. Trascina per spostare la vista, pizzica per lo zoom, ruota con due dita (o con il tasto destro del mouse). Il pulsante 3D mostra il tabellone in tre dimensioni.

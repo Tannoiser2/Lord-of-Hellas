@@ -323,7 +323,7 @@ func prendi_controllo(r: String, g: int) -> void:
 	var prima := ctrl(r)
 	if prima == g:
 		return
-	if rw() and mostri_in(r).has("satiro"):
+	if rw() and mostri_in(r).has("satiro") and not ha_ben(g, "invisibilita"):
 		nota("Il Satiro impedisce di prendere il controllo di %s." % Dati.nome(r), "mostro")
 		return
 	R[r]["ctrl"] = g
@@ -334,6 +334,11 @@ func prendi_controllo(r: String, g: int) -> void:
 	else:
 		nota("%s prende il controllo di %s." % [chi(g), Dati.nome(r)], "ctrl")
 	colpo.emit(r, "controllo")
+	if ha_ben(g, "leva_obbligatoria") and popolazione(r, -1) > 3:
+		_rimescola(mazzo_c, scarti_c)
+		if not mazzo_c.is_empty():
+			G[g]["mano"].append(mazzo_c.pop_back())
+			nota("Leva obbligatoria: %s pesca 1 carta." % chi(g), "ben")
 	# l'artefatto del dio passa a chi controlla la regione del monumento
 	for m in Dati.MONUMENTI:
 		if Dati.MONUMENTI[m]["regione"] == r:
@@ -741,6 +746,9 @@ func turno(g: int) -> void:
 	annuncio.emit("Turno di %s" % chi(g), "Giro %d" % giro)
 	nota("— Turno di %s (%s) —" % [chi(g), nome(g)], "turno")
 	await pausa(0.8)
+	if ha_ben(g, "egemonia") and not terre_di(g).is_empty():
+		nota("Egemonia: %s pesca 1 carta." % chi(g), "ben")
+		await pesca_c(g, 1)
 	# Eracle: all'inizio del turno può scartare una Gloria per 2 artefatti
 	if G[g]["eroe"] == "eracle" and not G[g]["glorie"].is_empty() and not mazzo_art.is_empty():
 		var opz := [{"k": "no", "n": "No"}]
@@ -791,7 +799,7 @@ func azioni_possibili(g: int) -> Array:
 			l.append({"k": "normale:impresa", "n": "Avanza nell'impresa", "d": "Al posto del movimento dell'eroe sali di un gradino dell'impresa.", "gruppo": "normale"})
 		elif G[g]["pos"] != "":
 			l.append({"k": "normale:eroe", "n": "Muovi l'eroe", "d": "Fino a %d regioni (la tua Velocità)." % attr(g, "velocita"), "gruppo": "normale"})
-			if G[g]["eroe"] == "cleito" and infortuni(g) > 0:
+			if (G[g]["eroe"] == "cleito" or (ha_ben(g, "tempio_guarigione") and R[G[g]["pos"]]["tempio"])) and infortuni(g) > 0:
 				l.append({"k": "normale:cura", "n": "Cleito si cura", "d": "Al posto del movimento dell'eroe guarisci 1 infortunio.", "gruppo": "normale"})
 			if ha_ben(g, "flessioni"):
 				l.append({"k": "ben:flessioni", "n": "Flessioni", "d": "Al posto del movimento dell'eroe peschi 1 carta combattimento.", "gruppo": "ben"})
@@ -861,7 +869,7 @@ func perche_no(g: int, a: String, ignora_usata := false) -> String:
 		"usurpazione":
 			if pos == "":
 				return "il tuo eroe è in un'impresa"
-			if rw() and _usurpa_forza(g):
+			if rw() and (_usurpa_forza(g) or _conquista_spada(g) != ""):
 				return ""
 			if not G[g]["glorie"].has(Dati.terra(pos)):
 				return "ti serve la Gloria della %s" % Dati.TERRE[Dati.terra(pos)]["n"]
@@ -915,7 +923,7 @@ func _santuari_liberi(g: int) -> Array:
 			continue
 		if R[r]["tempio"]:
 			continue
-		if rw() and mostri_in(r).has("pitone"):
+		if rw() and mostri_in(r).has("pitone") and not ha_ben(g, "invisibilita"):
 			continue
 		if str(s) != "delfi" and templi_fatti >= max_templi:
 			continue
@@ -975,9 +983,14 @@ func _art_usabile_ora(g: int, a: String) -> bool:
 					return riserva(g) > 0
 			return false
 		"tentacolo":
-			return pos != "" and Dati.E.get("PORTI", []).has(pos)
+			return pos != "" and Dati.PORTI.has(pos)
 		"calice_elio":
 			return T.get("calice", "") == ""
+		"tridente":
+			for r in Dati.PORTI:
+				if R.has(r) and not altri_in(r, g).is_empty():
+					return true
+			return false
 	return false
 
 func esegui(g: int, v: Dictionary) -> void:
@@ -1040,8 +1053,14 @@ func movimento_opliti(g: int) -> void:
 	var budget := attr(g, "comando")
 	var arrivati := {}            # regione -> opliti arrivati in questa azione (non possono muovere ancora)
 	var bersagli := []            # regioni dove ci sarà battaglia: [regione, origine]
-	while budget > 0:
+	var solo_mare := false
+	while budget > 0 or (ha_ben(g, "predoni_mare") and not solo_mare):
+		if budget <= 0:
+			solo_mare = true
+			budget = 1
 		var mosse := _mosse_opliti(g, arrivati)
+		if solo_mare:
+			mosse = mosse.filter(func(x): return Dati.REGIONI[x["da"]].get("mare", []).has(x["a"]) or (Dati.PORTI.has(x["da"]) and Dati.PORTI.has(x["a"])))
 		if mosse.is_empty():
 			break
 		var v = await chiedi(g, {"tipo": "mossa_opliti", "t": "Movimento degli opliti: puoi ancora muoverne %d. Scegli da dove e dove." % budget,
@@ -1204,6 +1223,19 @@ func forza_esercito(g: int, nemico: int, r: String, att: bool, giocate: Array, e
 	if ha_ben(g, "presenza_eroica") and G[g]["pos"] == r:
 		f += 2
 		dett.append("Presenza eroica +2")
+	if ha_ben(g, "ispirazione_divina"):
+		var k := 0
+		for mm in MON:
+			k += MON[mm]["sac"].count(g)
+		if k > 0:
+			f += 2 * k
+			dett.append("Ispirazione divina +%d" % (2 * k))
+	if ha_ben(g, "templi_gloriosi") and templi_di(g) > templi_di(nemico):
+		f += 1
+		dett.append("Templi gloriosi +1")
+	if ha_ben(g, "tiranno") and regioni_di(g).size() > regioni_di(nemico).size():
+		f += 2
+		dett.append("Tiranno +2")
 	if ha_ben(g, "tattico") and not giocate.is_empty():
 		f += giocate.size()
 		dett.append("Tattico astuto +%d" % giocate.size())
@@ -1444,6 +1476,13 @@ func _esito_battaglia(B: Dictionary, vince_att: bool) -> void:
 		morti[per] = 0
 	else:
 		morti[per] += 3 if accerchia else 1
+	if ha_ben(vin, "manto_ade"):
+		morti[vin] = maxi(0, morti[vin] - 1)
+	for g in [att, dif]:
+		var nem := dif if g == att else att
+		if ha_ben(nem, "logoramento") and not B.has("ritirato"):
+			morti[g] += 1
+	var morti_tot: int = morti[att] + morti[dif]
 	for g in [att, dif]:
 		if morti[g] > 0 and op(r, g) > 0:
 			await uccidi(r, g, morti[g], "perdite in battaglia")
@@ -1467,6 +1506,12 @@ func _esito_battaglia(B: Dictionary, vince_att: bool) -> void:
 			if dai_sacerdote(vin) > 0:
 				nota("Offerte agli dei: %s prende 1 sacerdote." % chi(vin), "ben")
 			break
+	for h in [att, dif]:
+		if ha_ben(h, "prezzo_vittoria") and morti_tot >= 2:
+			await pesca_c(h, 1)
+	if ha_ben(vin, "esperienza"):
+		if await _sino(vin, "esperienza", "Imparare dall'esperienza: peschi 1 carta combattimento?"):
+			await pesca_c(vin, 1)
 	if ha_ben(vin, "dono_atena"):
 		if dai_sacerdote(vin) > 0:
 			nota("Dono di Atena: %s prende 1 sacerdote." % chi(vin), "ben")
@@ -1509,7 +1554,7 @@ func ritirata(g: int, r: String, preferite: Array) -> void:
 # ------------------------------------------------------------------ eroe
 func movimento_eroe(g: int) -> void:
 	var da: String = G[g]["pos"]
-	var possibili := Dati.entro(da, attr(g, "velocita"))
+	var possibili := Dati.entro(da, attr(g, "velocita"), not Dati.PORTI.is_empty())
 	var v = await chiedi(g, {"tipo": "regione", "cosa": "eroe", "regioni": possibili, "da": da, "annulla": true,
 		"t": "Dove va %s? (fino a %d regioni)" % [eroe_nome(g), attr(g, "velocita")]})
 	if not possibili.has(v) or v == da:
@@ -1803,6 +1848,58 @@ func potere_monumento(g: int, m: String, liv: int) -> void:
 				resto -= q
 		"ermes":
 			await muovi_esercito(g, val, "Potere di Ermes")
+		"poseidone":
+			var regs := regioni_di(g).filter(func(r): return Dati.PORTI.has(r) and not sfinge_in(r))
+			if Dati.PORTI.is_empty():
+				regs = regioni_di(g).filter(func(r): return not sfinge_in(r))
+			if not regs.is_empty() and riserva(g) > 0:
+				var v = await chiedi(g, {"tipo": "regione", "cosa": "recluta", "regioni": regs, "t": "Potere di Poseidone: in quale tua regione con un porto recluti %d opliti?" % val})
+				if not regs.has(v):
+					v = regs[0]
+				await recluta(g, v, val)
+		"apollo":
+			for i in val:
+				var opz := []
+				if infortuni(g) > 0:
+					opz.append({"k": "cura", "n": "Guarisci 1 infortunio"})
+				var bers := []
+				for r in R:
+					for h in altri_in(r, g):
+						if not bers.has(r):
+							bers.append(r)
+				if not bers.is_empty():
+					opz.append({"k": "uccidi", "n": "Uccidi 1 oplita nemico"})
+				if opz.is_empty():
+					break
+				var v = await chiedi(g, {"tipo": "scelta", "cosa": "apollo", "t": "Potere di Apollo (%d di %d): guarisci o uccidi?" % [i + 1, val], "opz": opz})
+				if v == "cura" and infortuni(g) > 0:
+					await cura(g)
+				elif not bers.is_empty():
+					var r = await chiedi(g, {"tipo": "regione", "cosa": "uccidi", "regioni": bers, "t": "Apollo: in quale regione uccidi 1 oplita nemico?"})
+					if not bers.has(r):
+						r = bers[0]
+					await uccidi(r, altri_in(r, g)[0], 1, "Apollo")
+		"ade":
+			var mm := mostri_in_gioco()
+			if mm.is_empty():
+				return
+			var opz := []
+			for x in mm:
+				opz.append({"k": x, "n": "%s (in %s)" % [Dati.MOSTRI[x]["n"], Dati.nome(MO[x]["reg"])]})
+			var mo = await chiedi(g, {"tipo": "scelta", "cosa": "mostro_scegli", "t": "Potere di Ade: quale mostro comandi?", "opz": opz})
+			if not mm.has(mo):
+				mo = mm[0]
+			var muove := true
+			var attacca := liv >= 4
+			if liv == 3:
+				var v = await chiedi(g, {"tipo": "scelta", "cosa": "mostro_azione", "t": "Ade: %s si muove o attacca la regione?" % Dati.MOSTRI[mo]["n"],
+					"opz": [{"k": "muovi", "n": "Si muove"}, {"k": "attacco", "n": "Attacco alla regione"}]})
+				muove = v != "attacco"
+				attacca = v == "attacco"
+			if muove:
+				await muovi_mostro(g, mo, 1)
+			if attacca and MO[mo]["reg"] != "" and MO[mo]["reg"] != "troia":
+				await attacco_regione(g, mo)
 
 ## sposta tutti (o parte) gli opliti di una regione fino a «passi» regioni, passando solo da regioni neutrali o proprie
 func muovi_esercito(g: int, passi: int, perche: String, ovunque := false) -> void:
@@ -1932,6 +2029,18 @@ func preparazione(g: int) -> void:
 		scelte -= 1
 	if ha_ben(g, "addestramento"):
 		await pesca_c(g, 1, false)
+	if ha_ben(g, "vigore") and infortuni(g) > 0:
+		await cura(g)
+	if ha_ben(g, "controllo_mostri") and not mostri_in_gioco().is_empty():
+		var mm := mostri_in_gioco()
+		var opz := [{"k": "no", "n": "Nessuno"}]
+		for x in mm:
+			opz.append({"k": x, "n": Dati.MOSTRI[x]["n"]})
+		var mo = await chiedi(g, {"tipo": "scelta", "cosa": "mostro_scegli", "t": "Controllo dei mostri: quale mostro muovi e/o fai attaccare?", "opz": opz})
+		if mm.has(mo):
+			await muovi_mostro(g, mo, 1)
+			if MO[mo]["reg"] != "troia" and await _sino(g, "attacco_mostro_si", "%s fa anche l'attacco alla regione?" % Dati.MOSTRI[mo]["n"]):
+				await attacco_regione(g, mo)
 	await controlla_limite(g)
 	if G[g]["eroe"] == "perseo" and G[g]["pos"] != "":
 		var da: String = G[g]["pos"]
@@ -1964,6 +2073,10 @@ func infortunio(g: int, perche := "") -> bool:
 	var sani := Dati.ATTR.filter(func(a): return not G[g]["inf"][a])
 	if sani.is_empty():
 		return false
+	if ha_art_carico(g, "elmo_ade") and await _sino(g, "elmo_ade", "Usi l'Elmo di Ade per evitare l'infortunio%s?" % ((" (" + perche + ")") if perche != "" else "")):
+		usa_art(g, "elmo_ade")
+		nota("L'Elmo di Ade protegge %s dall'infortunio." % eroe_nome(g), "art")
+		return true
 	var a: String = sani[0]
 	if sani.size() > 1:
 		var opz := []
@@ -1978,6 +2091,15 @@ func infortunio(g: int, perche := "") -> bool:
 	return true
 
 ## Reworked: con Forza maggiore della Popolazione si prende una regione neutrale senza altri eroi
+func _conquista_spada(g: int) -> String:
+	var r: String = G[g]["pos"]
+	if not ha_ben(g, "conquista_spada") or r == "" or ctrl(r) != -1:
+		return ""
+	for c in G[g]["mano"]:
+		if int(Dati.COMBATTIMENTO[c]["forza"]) >= popolazione(r, g):
+			return c
+	return ""
+
 func _usurpa_forza(g: int) -> bool:
 	var r: String = G[g]["pos"]
 	if r == "" or ctrl(r) != -1 or r == "troia":
@@ -2011,6 +2133,14 @@ func usurpazione(g: int) -> void:
 		prendi_controllo(r, g)
 		nota("%s prende %s con la sua Forza (%d contro popolazione %d)." % [eroe_nome(g), Dati.nome(r), attr(g, "forza"), popolazione(r, g)], "ctrl")
 		colpo.emit(r, "controllo")
+		await _dopo_usurpazione(g, r)
+		return
+	if rw() and not G[g]["glorie"].has(Dati.terra(r)) and _conquista_spada(g) != "":
+		var c := _conquista_spada(g)
+		scarta_c(g, c)
+		prendi_controllo(r, g)
+		nota("Conquista con la spada: %s scarta «%s» e prende %s." % [chi(g), Dati.COMBATTIMENTO[c]["nome"], Dati.nome(r)], "ben")
+		await _dopo_usurpazione(g, r)
 		return
 	var nemici := altri_in(r, g)
 	for h in nemici:
@@ -2024,6 +2154,14 @@ func usurpazione(g: int) -> void:
 	if k > 0:
 		await recluta(g, r, k)
 	colpo.emit(r, "gloria")
+	await _dopo_usurpazione(g, r)
+
+func _dopo_usurpazione(g: int, r: String) -> void:
+	if ha_ben(g, "convertiti") and R[r]["tempio"] and dai_sacerdote(g) > 0:
+		nota("Convertiti: %s prende 1 sacerdote." % chi(g), "ben")
+	if ha_ben(g, "ecatombe"):
+		for h in altri_in(r, g):
+			await uccidi(r, h, op(r, h), "Ecatombe")
 
 func costruisci_tempio(g: int) -> void:
 	var regs := _santuari_liberi(g)
@@ -2050,6 +2188,18 @@ func costruisci_tempio(g: int) -> void:
 	elif carta_tempio["scelte"].has(float(templi_fatti)) or carta_tempio["scelte"].has(templi_fatti):
 		if not rw() or scelte_ben < int(Dati.E["MAX_SCELTE_BENEDIZIONI"]):
 			await scelta_benedizioni(g)
+	if ha_ben(g, "pergamene_spade"):
+		await pesca_c(g, 1)
+	if ha_ben(g, "tempio_morte"):
+		var bers := []
+		for x in R:
+			if not altri_in(x, g).is_empty():
+				bers.append(x)
+		if not bers.is_empty():
+			var v = await chiedi(g, {"tipo": "regione", "cosa": "uccidi", "regioni": bers, "t": "Tempio della morte: in quale regione uccidi 1 oplita di un altro giocatore?"})
+			if not bers.has(v):
+				v = bers[0]
+			await uccidi(v, altri_in(v, g)[0], 1, "Tempio della morte")
 	if ha_ben(g, "tempio_ermes"):
 		T["speciali"] += 1
 		nota("Tempio di Ermes: %s fa subito un'altra azione speciale." % chi(g), "ben")
@@ -2121,6 +2271,17 @@ func prendi_benedizione(g: int, b: String) -> void:
 			dai_sacerdote(g)
 		"schivata":
 			alza(g, "velocita")
+		"vigore":
+			if not G[g]["usate"].is_empty():
+				var opz := []
+				for a in G[g]["usate"]:
+					opz.append({"k": a, "n": Dati.AZIONI[a]["n"] if Dati.AZIONI.has(a) else a})
+				var v = await chiedi(g, {"tipo": "scelta", "cosa": "vigore", "t": "Vigore: quale segnalino azione usata togli?", "opz": opz})
+				G[g]["usate"].erase(v)
+		"logoramento":
+			await pesca_c(g, 1)
+		"invisibilita":
+			dai_sacerdote(g)
 		"sostegno_b":
 			for r in R:
 				if ctrl(r) == -1 and op(r, g) > 0:
@@ -2128,6 +2289,8 @@ func prendi_benedizione(g: int, b: String) -> void:
 	cambiato.emit()
 
 func reclutamento(g: int) -> void:
+	if ha_ben(g, "veterani"):
+		await pesca_c(g, 1)
 	var regs := []
 	for r in regioni_di(g):
 		if citta(r) > 0 and not sfinge_in(r):
@@ -2178,6 +2341,11 @@ func marcia(g: int) -> void:
 		dest = Dati.vicini(da).filter(func(v): return puo_entrare(g, v))
 	else:
 		dest = _raggiungibili(g, da, passi)
+	# porti: dalla regione con un porto si può marciare verso qualsiasi altro porto
+	if Dati.PORTI.has(da):
+		for p in Dati.PORTI:
+			if p != da and not dest.has(p) and puo_entrare(g, p):
+				dest.append(p)
 	await _marcia_da(g, da, dest)
 
 func _marcia_da(g: int, da: String, dest: Array) -> void:
@@ -2375,7 +2543,7 @@ func _attacco_regione_nuovi(g: int, m: String, r: String) -> void:
 	match m:
 		"ceto":
 			var porti := []
-			for x in Dati.E["PORTI"]:
+			for x in Dati.PORTI:
 				var pr: String = x if x is String else str(x.get("r", ""))
 				if R.has(pr) and not R[pr]["op"].is_empty():
 					porti.append(pr)
@@ -2539,6 +2707,8 @@ func caccia(g: int, scelto := "") -> void:
 	if ha_ben(g, "caccia_ispirata"):
 		dai_sacerdote(g)
 	var k := attr(g, "velocita") if MO[m]["evol"].has("pesca_velocita") else attr(g, "forza")
+	if ha_ben(g, "caccia_rituale") and R[r]["tempio"]:
+		k += 2
 	await pesca_c(g, k, false)
 	# inizio caccia: Frecce avvelenate, Punto debole, Harpe
 	if ha_art_carico(g, "harpe") and await _sino(g, "harpe", "Usi l'Harpe per pescare 1 carta combattimento?"):
@@ -3031,6 +3201,13 @@ func usa_artefatto(g: int, a: String) -> void:
 			colpo.emit(pos, "controllo")
 			await recluta(g, pos, 1)
 			return
+		"tridente":
+			var regs := Dati.PORTI.filter(func(r): return R.has(r) and not altri_in(r, g).is_empty())
+			var v = await chiedi(g, {"tipo": "regione", "cosa": "uccidi", "regioni": regs, "annulla": true, "t": "Tridente di Poseidone: in quale regione con un porto uccidi 1 oplita?"})
+			if regs.has(v):
+				usa_art(g, a)
+				await uccidi(v, altri_in(v, g)[0], 1, "Tridente di Poseidone")
+			return
 		"calice_elio":
 			var opz := []
 			for x in Dati.ATTR:
@@ -3254,7 +3431,7 @@ func _prepara_rw() -> void:
 	for l in [1, 2, 3]:
 		var cand: Array = Dati.E["LIVELLI_MOSTRI"][str(l)].duplicate()
 		cand = cand.filter(func(m): return Dati.MOSTRI.has(m))
-		if not opzione("porti"):
+		if Dati.PORTI.is_empty():
 			cand.erase("sirena")
 			cand.erase("ceto")
 		if not opzione("chirone"):
@@ -3356,6 +3533,18 @@ func _piazza_da_evento(id: String) -> String:
 	for m in pila:
 		if MO.has(m) and MO[m]["reg"] == "" and not MO[m]["ucciso"]:
 			var r: String = e["regione"]
+			if (m == "sirena" or m == "ceto") and not Dati.PORTI.is_empty() and not Dati.PORTI.has(r):
+				# la Sirena (e qui anche Ceto) sta in una regione con un porto: quella della stessa Terra, o la più vicina
+				var meglio: String = Dati.PORTI[0]
+				var dm := 99
+				for p in Dati.PORTI:
+					if not R.has(p):
+						continue
+					var dd := Dati.distanza(r, p) - (10 if Dati.REGIONI[p].get("terra", "") == Dati.REGIONI[r].get("terra", "?") else 0)
+					if dd < dm:
+						dm = dd
+						meglio = p
+				r = meglio
 			MO[m]["reg"] = r
 			storia.append({"t": "mo", "m": m, "da": "", "a": r})
 			annuncio.emit("Appare %s!" % Dati.MOSTRI[m]["n"], Dati.nome(r))
@@ -3438,11 +3627,18 @@ func _fase_eventi_rw(g: int) -> void:
 	if regole.get("salta_attivazione", false):
 		regole.erase("salta_attivazione")
 		return
+	var salta := []
+	if ha_art_carico(g, "liuto_apollo") and await _sino(g, "liuto_apollo", "Usi il Liuto di Apollo per scegliere quali mostri non si attivano?"):
+		usa_art(g, "liuto_apollo")
+		for m in mostri_in_gioco():
+			if ev["attiva"].has(float(livello_mostro(m))) or ev["attiva"].has(livello_mostro(m)):
+				if await _sino(g, "liuto_mostro", "Liuto di Apollo: fermi %s?" % Dati.MOSTRI[m]["n"]):
+					salta.append(m)
 	for l in ev["attiva"]:
 		for m in mostri_in_gioco():
 			if fine:
 				return
-			if livello_mostro(m) == int(l) and MO[m]["reg"] != "":
+			if livello_mostro(m) == int(l) and MO[m]["reg"] != "" and not salta.has(m):
 				await attiva_mostro(g, m)
 
 func _rom(l: int) -> String:
@@ -3476,6 +3672,8 @@ func attiva_mostro(g: int, m: String) -> void:
 
 func _vicini_mostro(m: String) -> Array:
 	var da: String = MO[m]["reg"]
+	if (m == "sirena" or m == "ceto") and not Dati.PORTI.is_empty():
+		return Dati.PORTI.filter(func(p): return p != da and R.has(p) and p != "troia")
 	var l: Array = Dati.vicini(da).filter(func(r): return r != "troia")
 	return l
 
@@ -3590,6 +3788,8 @@ func _scelta_eroi_rw() -> void:
 
 ## Costruisci Monumento con le regole Reworked
 func _costruisci_monumento_rw(g: int) -> void:
+	if ha_ben(g, "pergamene_spade"):
+		await pesca_c(g, 1)
 	var mons := []
 	for m in MON:
 		if int(MON[m]["liv"]) < 5:

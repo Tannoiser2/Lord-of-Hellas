@@ -135,6 +135,15 @@ func _pezzo(p: Dictionary, s: float) -> void:
 			if int(p["fort"]) > 0:
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.95, 0.85, 0.5))
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.2, 0.15, 0.05), false, 1.5)
+		"porto":
+			# porto: un'ancora di bronzo su un disco scuro
+			var col := Color(0.86, 0.68, 0.32)
+			draw_circle(c, 17 * s, Color(0.05, 0.08, 0.12, 0.85))
+			draw_arc(c, 17 * s, 0, TAU, 32, Color(0.35, 0.65, 0.85), 2.5 * s, true)
+			draw_line(c + Vector2(0, -10) * s, c + Vector2(0, 10) * s, col, 3.0 * s, true)
+			draw_line(c + Vector2(-6, -5) * s, c + Vector2(6, -5) * s, col, 2.5 * s, true)
+			draw_arc(c + Vector2(0, -12) * s, 3 * s, 0, TAU, 16, col, 2.0 * s, true)
+			draw_arc(c + Vector2(0, 2) * s, 9 * s, 0.25, PI - 0.25, 16, col, 3.0 * s, true)
 		"tempio", "delfi":
 			# tempio costruito: base scura con il colore di chi controlla la regione, ben visibile sulla mappa
 			draw_circle(c + Vector2(0, -12) * s, 30 * s, Color(0.06, 0.06, 0.08, 0.82))

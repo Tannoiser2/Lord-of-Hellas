@@ -393,7 +393,7 @@ def mappa():
 
 def modelli():
     os.makedirs(R + '/assets/modelli', exist_ok=True)
-    for nome, suf in [('tempio', '169A482E8DCD877004'), ('delfi', '26C26D77C811A16D7A')]:
+    for nome, suf in [('tempio', '169A482E8DCD877004'), ('delfi', '26C26D77C811A16D7A'), ('porto', '2B70608C028B8781F916')]:
         f = glob.glob(MOD + '*' + suf + '.obj')[0]
         open(R + '/assets/modelli/' + nome + '.obj', 'w').write(open(f, encoding='latin-1').read())
     tex = trova('D00F74F60CD34BFC2B')
