@@ -195,6 +195,9 @@ Il gioco base non ha il solitario: nella versione digitale giochi contro uno o p
 - [b]Scegli presto una strada, ma resta flessibile[/b]: gli avversari ti bloccheranno quella più evidente. Le quattro vittorie sono tutte in gioco insieme.
 - [b]Il tempo è tutto[/b]: Costruisci Monumento azzera le azioni di tutti. Usa prima le tue azioni migliori e costruisci quando gli altri ne hanno ancora molte da fare.
 - [b]La Gloria è un'arma[/b]: con il Segnalino Gloria di una Terra puoi usurpare una regione senza combattere, e la Gloria non si consuma. Tienila d'occhio: chi uccide un mostro o compie un'impresa in quella Terra te la ruba.
+- [b]Attento all'Ammazzamostri[/b]: secondo molte recensioni è la vittoria più facile e la più difficile da fermare, perché non dipende dal territorio. L'unico modo è uccidere tu i mostri (o spingerli lontano dal cacciatore quando li muovi) appena qualcuno ne ha due.
+- [b]Parti isolato[/b]: una partenza lontana dagli altri eroi dà un grande vantaggio nei primi giri.
+- [b]Non trascurare i sacerdoti[/b]: chi ne ha pochi resta con un eroe debole per tutta la partita.
 - [b]Ruba l'ultima ferita[/b]: le ferite restano sul mostro. Lascia che gli altri lo indeboliscano e dai tu il colpo finale.
 - [b]15 opliti sono pochi[/b]: non disperderti. Una regione vuota la può prendere chiunque con un solo oplita.
 - [b]I templi sono la vittoria più silenziosa[/b]: 5 templi bastano. Se qualcuno ne ha 3-4, attaccalo o usurpa i suoi templi.

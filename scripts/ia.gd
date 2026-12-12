@@ -82,6 +82,25 @@ func carte_valore(g: int) -> int:
 		t += int(Dati.COMBATTIMENTO[c]["forza"])
 	return t
 
+## quanto conta uccidere proprio questo mostro, oltre alla probabilità di riuscirci:
+## - se un avversario ha già 2 mostri, ogni mostro ucciso da altri gli toglie una possibilità (la vittoria
+##   più facile e più difficile da fermare, secondo recensioni e giocatori)
+## - le ferite lasciate dagli altri sono lavoro già fatto: «rubare l'ultima ferita» (kill steal)
+func bonus_mostro(g: int, mo: String) -> float:
+	var m := _m()
+	var b := 0.0
+	for h in m.n():
+		if h != g and m.G[h]["trofei"].size() >= 2:
+			b += 2.5
+	var altrui := 0
+	for f in m.MO[mo]["ferite"]:
+		if int(f[2]) >= 0 and int(f[2]) != g:
+			altrui += 1
+	b += 1.5 * float(altrui) / maxf(1.0, m.MO[mo]["ferite"].size())
+	if m.G[g]["trofei"].size() == 2:
+		b += 3.0
+	return b
+
 func stima_caccia(g: int, mo: String) -> float:
 	## probabilità grossolana di uccidere il mostro in questa caccia
 	var m := _m()
@@ -223,9 +242,13 @@ func scegli_speciale(g: int) -> String:
 	var pos: String = m.G[g]["pos"]
 	if m.perche_no(g, "caccia") == "":
 		var best := 0.0
+		var extra := 0.0
 		for mo in m._mostri_cacciabili(g):
-			best = maxf(best, stima_caccia(g, mo))
-		s["caccia"] = 2.0 + best * 7.0 + pesi["forza"] - m.infortuni(g) * 1.2
+			var p := stima_caccia(g, mo)
+			if p > best:
+				best = p
+				extra = bonus_mostro(g, mo) * p
+		s["caccia"] = 2.0 + best * 7.0 + extra + pesi["forza"] - m.infortuni(g) * 1.2
 	if m.perche_no(g, "usurpazione") == "":
 		var v := valore_regione(g, pos)
 		if m.ctrl(pos) == g:
@@ -320,7 +343,8 @@ func meta_eroe(g: int, speciale: String) -> String:
 				if m.MO[mo]["evol"].has("sacerdote_caccia") and int(m.G[g]["sac"]) < 1:
 					ok = false
 				if ok and not m.G[g]["usate"].has("caccia"):
-					v = maxf(v, 1.0 + stima_caccia(g, mo) * 8.0 - m.infortuni(g) * 1.5)
+					var p := stima_caccia(g, mo)
+					v = maxf(v, 1.0 + p * (8.0 + bonus_mostro(g, mo)) - m.infortuni(g) * 1.5)
 		# usurpazione
 		if not m.G[g]["usate"].has("usurpazione") and m.G[g]["glorie"].has(Dati.terra(r)) and m.ctrl(r) != g:
 			v = maxf(v, valore_regione(g, r) * 0.8)
@@ -344,7 +368,7 @@ func meta_eroe(g: int, speciale: String) -> String:
 		var lv := 0.0
 		for mo in m.mostri_in_gioco():
 			var r: String = m.MO[mo]["reg"]
-			var v := stima_caccia(g, mo) * 3.0 - Dati.distanza(pos, r) * 0.4
+			var v := stima_caccia(g, mo) * (3.0 + bonus_mostro(g, mo) * 0.5) - Dati.distanza(pos, r) * 0.4
 			if v > lv:
 				lv = v
 				lont = r
@@ -790,6 +814,19 @@ func regione(g: int, d: Dictionary) -> Variant:
 				else:
 					v = 0.5
 				v -= m.op(r, g)
+				for h in m.n():
+					if h == g or m.G[h]["pos"] == "":
+						continue
+					var dh := m.distanze(h)
+					# un cacciatore vicino alla vittoria non deve trovarsi il mostro a portata
+					if dh["ammazzamostri"] <= 1:
+						v -= 4.0 / maxf(1.0, Dati.distanza(r, m.G[h]["pos"]) + 1.0) * 2.0
+					# i templi e le terre di chi sta per vincere sono il bersaglio migliore
+					if m.ctrl(r) == h and (dh["prediletto"] <= 1 and m.R[r]["tempio"] or dh["signore"] <= 1):
+						v += 3.0
+				# vicino al mio eroe, se posso cacciarlo
+				if m.G[g]["pos"] != "" and Dati.distanza(r, m.G[g]["pos"]) <= m.attr(g, "velocita"):
+					v += 0.8
 			"perseo":
 				v = 0.0
 				for mo in m.mostri_in(r):
