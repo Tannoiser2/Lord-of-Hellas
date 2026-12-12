@@ -1,0 +1,48 @@
+class_name Pezzi
+extends RefCounted
+## Dove stanno le pedine sul tabellone (spazio 1600x1600): lo usano sia la mappa 2D sia quella 3D.
+
+const BOX_MONUMENTI := {"zeus": Vector2(675, 425), "atena": Vector2(957, 968), "ermes": Vector2(118, 880)}
+
+## l'elenco dei pezzi da disegnare: {k (chiave unica), tipo, img, p, s (scala), col, n, r}
+static func elenco(m: Motore) -> Array:
+	var l := []
+	if m == null or m.R.is_empty():
+		return l
+	for r in m.R:
+		var a := Dati.pos(r)
+		var c := m.ctrl(r)
+		if c >= 0:
+			l.append({"k": "ctrl_" + r, "tipo": "ctrl", "p": a + Vector2(-34, -30), "col": Dati.COLORI[m.G[c]["colore"]], "r": r})
+		var i := 0
+		for g in m.n():
+			var k := m.op(r, g)
+			if k <= 0:
+				continue
+			l.append({"k": "op_%s_%d" % [r, g], "tipo": "opl", "img": "pedine/oplita_" + m.G[g]["colore"], "p": a + Vector2(6 + i * 30, -4),
+				"n": k, "fort": m.fort(r, g), "col": Dati.COLORI[m.G[g]["colore"]], "r": r, "g": g})
+			i += 1
+		if m.R[r]["tempio"]:
+			var delfi: bool = str(Dati.REGIONI[r]["santuario"]) == "delfi"
+			l.append({"k": "tempio_" + r, "tipo": "delfi" if delfi else "tempio", "p": a + Vector2(-58, 14), "r": r})
+	for g in m.n():
+		var pos: String = m.G[g]["pos"]
+		if pos == "" or m.G[g]["eroe"] == "":
+			continue
+		var j := m.eroi_in(pos).find(g)
+		l.append({"k": "eroe_%d" % g, "tipo": "eroe", "img": "eroi/" + m.G[g]["eroe"], "p": Dati.pos(pos) + Vector2(-28 + j * 22, 26),
+			"col": Dati.COLORI[m.G[g]["colore"]] if m.G[g]["colore"] != "" else Color.WHITE, "r": pos, "g": g})
+	var k := 0
+	for mo in m.MO:
+		var r: String = m.MO[mo]["reg"]
+		if r == "":
+			continue
+		var j := m.mostri_in(r).find(mo)
+		l.append({"k": "mostro_" + mo, "tipo": "mostro", "img": "mostri/" + mo, "p": Dati.pos(r) + Vector2(46 + j * 30, -40), "r": r, "m": mo})
+	for q in m.slot_imprese:
+		var r: String = Dati.IMPRESE[q]["regione"]
+		l.append({"k": "impresa_" + q, "tipo": "impresa", "img": "carte/" + q, "p": Dati.pos(r) + Vector2(-8, -66), "r": r, "q": q})
+	for mo in m.MON:
+		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": BOX_MONUMENTI[mo], "liv": int(m.MON[mo]["liv"]),
+			"sac": m.MON[mo]["sac"].map(func(x): return Dati.COLORI[m.G[int(x)]["colore"]]), "m": mo})
+	return l

@@ -1,0 +1,13 @@
+{
+  "titolo": "Lords of Hellas",
+  "sottotitolo": "eroi, eserciti, mostri e monumenti degli dei",
+  "descrizione": "Nella Grecia dei secoli bui sono scesi dal cielo gli dei e con loro i mostri. Guidi Achille, Elena, Perseo o Eracle e il loro esercito di opliti: conquisti le Terre, costruisci templi, preghi ai monumenti di Zeus, Atena ed Ermes, cacci la Chimera, l'Idra e il Minotauro e compi le imprese degli eroi. Quattro modi di vincere, nessun punto: chi arriva primo vince. Mappa 2D o 3D, avversari del computer, gioco online con salvataggio, partita guidata, regolamento completo e carte in italiano con la grafica originale.",
+  "online": true,
+  "sezione": "conversione",
+  "ordine": 199.6,
+  "generi": [
+    "Area control",
+    "Avventura"
+  ],
+  "bgg": 222509
+}
