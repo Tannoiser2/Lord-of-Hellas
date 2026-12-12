@@ -140,6 +140,26 @@ func _pezzo(p: Dictionary, s: float) -> void:
 			if int(p["fort"]) > 0:
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.95, 0.85, 0.5))
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.2, 0.15, 0.05), false, 1.5)
+		"porta":
+			# Porta degli Inferi: anello viola (sigillata: con il Guerriero di Ade, una croce)
+			draw_circle(c, 16 * s, Color(0.12, 0.02, 0.18, 0.9))
+			draw_arc(c, 16 * s, 0, TAU, 32, Color(0.75, 0.35, 1.0), 3.0 * s, true)
+			draw_arc(c, 9 * s, 0, TAU, 24, Color(0.55, 0.2, 0.85), 2.0 * s, true)
+			if p["sigillo"]:
+				draw_line(c + Vector2(-10, -10) * s, c + Vector2(10, 10) * s, Color(0.9, 0.85, 0.8), 3.0 * s, true)
+				draw_line(c + Vector2(10, -10) * s, c + Vector2(-10, 10) * s, Color(0.9, 0.85, 0.8), 3.0 * s, true)
+			var j := 0
+			for x in p["op"]:
+				_badge(c + Vector2(14 + j * 18, -12) * s, str(x[1]), x[0], s)
+				j += 1
+		"musa":
+			var txm := img(p["img"])
+			var hm := 52.0 * s
+			draw_circle(c, 11 * s, Color(0, 0, 0, 0.45))
+			draw_arc(c, 11 * s, 0, TAU, 28, p["col"], 3.0 * s, true)
+			if txm:
+				var wm := hm * txm.get_width() / txm.get_height()
+				draw_texture_rect(txm, Rect2(c - Vector2(wm / 2, hm), Vector2(wm, hm)), false)
 		"oricalco":
 			# segnalino di oricalco: esagono di metallo rosso-dorato
 			var pts := PackedVector2Array()

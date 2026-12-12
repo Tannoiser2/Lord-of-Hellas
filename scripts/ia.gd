@@ -181,6 +181,12 @@ func turno(g: int, d: Dictionary) -> Variant:
 			if not P["fatte"].has(o["k"]):
 				P["fatte"][o["k"]] = true
 				return {"a": "art", "k": o["k"].substr(4)}
+	# dei attivi: Risurrezione, Atlante, mele d'oro
+	if ks.has("normale:mela") and m.infortuni(g) >= 2:
+		return {"a": "normale", "k": "mela"}
+	if ks.has("normale:atlante") and not P["fatte"].has("atlante"):
+		P["fatte"]["atlante"] = true
+		return {"a": "normale", "k": "atlante"}
 	# 4. eroe
 	if ks.has("normale:cura") and m.infortuni(g) >= 2:
 		return {"a": "normale", "k": "cura"}
@@ -194,6 +200,8 @@ func turno(g: int, d: Dictionary) -> Variant:
 			return {"a": "normale", "k": "eroe"}
 		if ks.has("ben:flessioni"):
 			return {"a": "ben", "k": "flessioni"}
+	if ks.has("normale:risurrezione"):
+		return {"a": "normale", "k": "risurrezione"}
 	# 5. opliti
 	if ks.has("normale:opliti") and not P["fatte"].has("opliti"):
 		P["fatte"]["opliti"] = true
@@ -803,6 +811,12 @@ func scelta(g: int, d: Dictionary) -> Variant:
 			var sf: int = int(d.get("sfidante", -1))
 			if sf >= 0 and m.attr(g, "forza") + m.G[g]["mano"].size() * 2 >= m.attr(sf, "forza") + m.G[sf]["mano"].size() * 2:
 				return "si"
+			return "no"
+		"atlante_manda":
+			return "si" if int(m.X.get("mele", 0)) > 0 or int(m.X.get("sovraccarico", -1)) > 0 else "no"
+		"mela_opliti", "mela_infortunio":
+			return "si"
+		"musa_muovi":
 			return "no"
 		"talos":
 			var r: String = m.MO["talos"]["reg"]

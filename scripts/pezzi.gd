@@ -44,6 +44,18 @@ static func elenco(m: Motore) -> Array:
 	for q in m.slot_imprese:
 		var r: String = m.regione_impresa(q)
 		l.append({"k": "impresa_" + q, "tipo": "impresa", "img": "carte/" + q, "p": Dati.pos(r) + Vector2(-8, -66), "r": r, "q": q})
+	var ip := 0
+	for p in m.X.get("porte", []):
+		var tot := []
+		for h in p["op"]:
+			if int(p["op"][h]) > 0:
+				tot.append([Dati.COLORI[m.G[int(h)]["colore"]], int(p["op"][h])])
+		l.append({"k": "porta_%d" % ip, "tipo": "porta", "p": Dati.pos(p["r"]) + Vector2(-20 + (ip % 2) * 36, 58), "r": p["r"], "sigillo": p["sigillo"], "op": tot})
+		ip += 1
+	for g in m.n():
+		var mu: Dictionary = m.G[g].get("musa", {})
+		if not mu.is_empty() and Dati.REGIONI.has(mu["reg"]):
+			l.append({"k": "musa_%d" % g, "tipo": "musa", "img": "pedine/musa", "p": Dati.pos(mu["reg"]) + Vector2(30, 52), "r": mu["reg"], "col": Dati.COLORI[m.G[g]["colore"]]})
 	for r in m.X.get("ori", []):
 		if Dati.REGIONI.has(r):
 			l.append({"k": "ori_" + r, "tipo": "oricalco", "p": Dati.pos(r) + Vector2(52, 30), "r": r})
@@ -51,6 +63,6 @@ static func elenco(m: Motore) -> Array:
 		if Dati.REGIONI.has(r):
 			l.append({"k": "porto_" + r, "tipo": "porto", "p": Dati.pos(r) + Vector2(-58, 34), "r": r})
 	for mo in m.MON:
-		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": BOX_MONUMENTI.get(mo, BOX_MONUMENTI.get(str(Dati.MONUMENTI[mo].get("sostituisce", "zeus")), Vector2(675, 425))), "liv": int(m.MON[mo]["liv"]),
+		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": Vector2(322, 1500) if Dati.MONUMENTI[mo].get("attivo", false) else BOX_MONUMENTI.get(mo, BOX_MONUMENTI.get(str(Dati.MONUMENTI[mo].get("sostituisce", "zeus")), Vector2(675, 425))), "liv": int(m.MON[mo]["liv"]),
 			"sac": m.MON[mo]["sac"].map(func(x): return Dati.COLORI[m.G[int(x)]["colore"]]), "m": mo})
 	return l

@@ -246,6 +246,26 @@ func _crea(p: Dictionary) -> Node3D:
 				f.position = Vector3(0, 0.03, 0.1)
 				n.add_child(f)
 			return n
+		"porta":
+			var np := Node3D.new()
+			var anello := MeshInstance3D.new()
+			var tor := TorusMesh.new()
+			tor.inner_radius = 0.09
+			tor.outer_radius = 0.14
+			anello.mesh = tor
+			anello.material_override = _mat_col(Color(0.6, 0.25, 0.85) if not p["sigillo"] else Color(0.35, 0.3, 0.35))
+			anello.position.y = 0.02
+			np.add_child(anello)
+			var j := 0
+			for x in p["op"]:
+				var lb := _etichetta(str(x[1]), 56)
+				lb.modulate = x[0]
+				lb.position = Vector3(0.15 + j * 0.14, 0.18, 0)
+				np.add_child(lb)
+				j += 1
+			return np
+		"musa":
+			return _sagoma(p["img"], 0.34, p["col"])
 		"oricalco":
 			var oc := MeshInstance3D.new()
 			var cyo := CylinderMesh.new()

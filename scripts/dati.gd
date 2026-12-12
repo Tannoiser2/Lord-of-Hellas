@@ -97,6 +97,14 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 					"premio": "Tieni questa carta: è una carta combattimento in più (" + c["arma"] + ", valore " + str(c["forza"]) + ") che non conta nel limite della mano. " + c["testo"]})
 				D["COMBATTIMENTO"].append({"id": c["id"], "arma": c["arma"], "forza": c["forza"], "perdite": c["perdite"], "eff": c["id"],
 					"nome": c["n"], "testo": c["testo"], "su": _su_arma(c["arma"]), "addestramento": true})
+		# un dio in modalità attiva, già completo in Messenia; Zeus, Atena ed Ermes lasciano il posto ad Ade, Poseidone e Apollo semplici
+		var attivo := dio_attivo(regole)
+		var sostituto := {"zeus": "ade", "atena": "poseidone", "ermes": "apollo"}
+		regole = regole.duplicate()
+		if sostituto.has(attivo):
+			regole["dio_" + sostituto[attivo]] = true
+		elif attivo != "":
+			regole.erase("dio_" + attivo)
 		# dei nuovi in modalità semplice: Poseidone al posto di Atena, Apollo al posto di Ermes, Ade al posto di Zeus
 		var art_dio := {"poseidone": "tridente", "apollo": "liuto_apollo", "ade": "elmo_ade"}
 		var valori := {"poseidone": [0, 2, 3, 4, 4], "apollo": [0, 1, 2, 3, 3], "ade": [0, 1, 2, 3, 3]}
@@ -125,9 +133,33 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 			for b in E["BENEDIZIONI_NUOVE"]:
 				if E["BENEDIZIONI_NUOVE"][b]["dio"] == d:
 					D["BENEDIZIONI"][b] = E["BENEDIZIONI_NUOVE"][b]
+		if attivo != "":
+			var mon := {}
+			if sostituto.has(attivo):
+				mon = BASE["MONUMENTI"][attivo].duplicate(true)
+				for bb in BASE["BENEDIZIONI"]:
+					if BASE["BENEDIZIONI"][bb]["dio"] == attivo and not E["BENEDIZIONI_TOLTE"].has(bb):
+						D["BENEDIZIONI"][bb] = BASE["BENEDIZIONI"][bb].duplicate(true)
+			else:
+				var x: Dictionary = E["DEI"][attivo]
+				mon = {"n": x["n"], "attr": "", "colore": x["colore"], "valori": [0, 0, 0, 0, 0],
+					"artefatto": {"poseidone": "tridente", "apollo": "liuto_apollo", "ade": "elmo_ade", "efesto": "martello_efesto"}.get(attivo, "")}
+				if mon["artefatto"] != "":
+					D["ARTEFATTI"][mon["artefatto"]] = E["ARTEFATTI_DEI"][mon["artefatto"]]
+				for bb in E["BENEDIZIONI_NUOVE"]:
+					if E["BENEDIZIONI_NUOVE"][bb]["dio"] == attivo:
+						D["BENEDIZIONI"][bb] = E["BENEDIZIONI_NUOVE"][bb]
+			if attivo == "efesto":
+				for re in E["RELIQUIE"]:
+					D["COMBATTIMENTO"].append({"id": re["id"], "arma": re["arma"], "forza": re["forza"], "perdite": re["perdite"], "eff": re["id"],
+						"nome": re["n"], "testo": re["testo"], "su": re["su"], "addestramento": true})
+			mon["regione"] = "messenia"
+			mon["attivo"] = true
+			mon["poteri"] = ["", "", "", "", pulito(E["DEI"][attivo]["attivo"])]
+			D["MONUMENTI"][attivo] = mon
 		# porti
 		D["PORTI"] = []
-		if regole.get("porti", false) or n_giocatori >= 5:
+		if regole.get("porti", false) or n_giocatori >= 5 or attivo in ["poseidone", "atlante"]:
 			D["PORTI"] = E["PORTI"].duplicate()
 			if n_giocatori >= 5:
 				D["PORTI"].append_array(E["PORTI_5"])
@@ -156,6 +188,13 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 		for c in E["ROTTE_NUOVE"]:
 			_collega(c[0], c[1], true)
 	_compila()
+
+## il dio scelto per la modalità attiva (opzioni «attivo_<dio>»), "" se nessuno
+static func dio_attivo(regole: Dictionary) -> String:
+	for d in ["zeus", "atena", "ermes", "poseidone", "apollo", "ade", "efesto", "atlante"]:
+		if regole.get("attivo_" + d, false):
+			return d
+	return ""
 
 static func _collega(a: String, b: String, mare: bool) -> void:
 	if not D["REGIONI"].has(a) or not D["REGIONI"].has(b):

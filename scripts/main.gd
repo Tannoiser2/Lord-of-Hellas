@@ -44,6 +44,7 @@ const OPZIONI := [
 	["dio_poseidone", "Poseidone al posto di Atena", "Monumento di Poseidone in Attica (modalità semplice): +1 al Comando e reclutamento di opliti in una regione con un porto. Il suo mazzo di benedizioni sostituisce quello di Atena.", true],
 	["dio_apollo", "Apollo al posto di Ermes", "Monumento di Apollo in Acarnania (modalità semplice): +1 alla Velocità e, a ogni livello, guarire un infortunio o uccidere un oplita nemico. Benedizioni di Apollo al posto di quelle di Ermes.", true],
 	["dio_ade", "Ade al posto di Zeus", "Monumento di Ade in Tessaglia (modalità semplice): +1 alla Forza e il comando di un mostro (muoverlo, farlo attaccare). Benedizioni di Ade al posto di quelle di Zeus.", true],
+	["attivo", "Un dio in modalità attiva", "Un dio già completo in Messenia, con un potere più forte (tocca il pulsante per scegliere). Zeus: Forza e carte o niente calamità. Atena: Comando e reclutamento o potenziamento. Ermes: Velocità ed esercito o il favore di un dio assente. Poseidone: flotta. Apollo: le Muse. Ade: Inferi e Porte. Efesto: Reliquie. Atlante: mele d'oro.", true],
 	["oricalco", "Oricalco e costrutti", "Un segnalino di oricalco in ogni città (non Sparta né Troia): lo prende l'eroe che finisce lì il movimento. A inizio turno l'oricalco ricarica gli artefatti o attiva uno dei 3 costrutti scoperti.", true],
 	["potenziamenti", "Potenziamenti dell'esercito", "Ogni colore ha 3 potenziamenti (il primo, poi uno dei due in basso). Si ottengono al posto di una benedizione nella Scelta, oppure al Costruisci Monumento da chi controlla più città.", true],
 	["opportunita", "Carte Opportunità", "5 carte a disposizione di tutti: chi ha Velocità 2 o più può usarne una per turno; poi esce dal gioco.", true],
@@ -462,7 +463,10 @@ func _nuova(w: float, h: float) -> void:
 	y += 54
 	var attive := []
 	for o in OPZIONI:
-		if regole_opz.get(o[0], false) and (not o[3] or regole_opz.get("reworked", false)):
+		if o[0] == "attivo":
+			if str(regole_opz.get("attivo", "")) != "" and regole_opz.get("reworked", false):
+				attive.append("%s attivo" % str(regole_opz["attivo"]).capitalize())
+		elif regole_opz.get(o[0], false) and (not o[3] or regole_opz.get("reworked", false)):
 			attive.append(o[1])
 	_btn(radice, "Regole opzionali", 21, x, y, 260, 52, func():
 		schermo = "opzioni"
@@ -505,16 +509,25 @@ func _opzioni(w: float, h: float) -> void:
 	for idx in OPZIONI.size():
 		var o: Array = OPZIONI[idx]
 		var k: String = o[0]
-		var attiva: bool = regole_opz.get(k, false)
+		var attiva: bool = regole_opz.get(k, false) if k != "attivo" else str(regole_opz.get("attivo", "")) != ""
 		var ok: bool = not o[3] or rw
 		var x := x0 + (idx / righe) * (lw + 12)
 		var y := y0 + (idx % righe) * rh
 		_pan(radice, x, y, lw, rh - 6, Color(0.1, 0.11, 0.15, 0.92) if ok else Color(0.08, 0.08, 0.1, 0.7), ORO if attiva and ok else ORO.darkened(0.6), 2 if attiva and ok else 1)
 		var bh := minf(46.0, rh - 18)
-		_btn(radice, "Sì" if attiva else "No", 20, x + 8, y + (rh - 6 - bh) / 2, 70, bh, func():
-			regole_opz[k] = not regole_opz.get(k, false)
-			_salva_opzioni()
-			sporco = true, ok, ROSSO if attiva else PIETRA2, font_m)
+		if k == "attivo":
+			var dei := ["", "zeus", "atena", "ermes", "poseidone", "apollo", "ade", "efesto", "atlante"]
+			var nomi := {"": "No", "zeus": "Zeus", "atena": "Atena", "ermes": "Ermes", "poseidone": "Poseid.", "apollo": "Apollo", "ade": "Ade", "efesto": "Efesto", "atlante": "Atlante"}
+			var cur := str(regole_opz.get("attivo", ""))
+			_btn(radice, nomi.get(cur, "No"), 17, x + 8, y + (rh - 6 - bh) / 2, 70, bh, func():
+				regole_opz["attivo"] = dei[(dei.find(cur) + 1) % dei.size()]
+				_salva_opzioni()
+				sporco = true, ok, ROSSO if attiva else PIETRA2, font_m)
+		else:
+			_btn(radice, "Sì" if attiva else "No", 20, x + 8, y + (rh - 6 - bh) / 2, 70, bh, func():
+				regole_opz[k] = not regole_opz.get(k, false)
+				_salva_opzioni()
+				sporco = true, ok, ROSSO if attiva else PIETRA2, font_m)
 		_et(radice, o[1], 19, ORO if ok else GRIGIO, x + 88, y + 3, lw - 96, font_m, false, false)
 		_rtl_adatta(radice, o[2] if ok else o[2] + " (serve il Reworked)", 15, x + 88, y + 28, lw - 96, rh - 38, CREMA if ok else GRIGIO, 10)
 	_btn(radice, "Fatto", 24, (w - 260) / 2, h - 80, 260, 58, func():
@@ -533,8 +546,10 @@ func _regole_partita() -> Dictionary:
 	if not regole_opz.get("reworked", false):
 		return r
 	for o in OPZIONI:
-		if regole_opz.get(o[0], false):
+		if o[0] != "attivo" and regole_opz.get(o[0], false):
 			r[o[0]] = true
+	if str(regole_opz.get("attivo", "")) != "":
+		r["attivo_" + str(regole_opz["attivo"])] = true
 	return r
 
 func _inizia_partita(conf: Array = []) -> void:
@@ -942,6 +957,10 @@ func _scheda(g: int, x: float, y: float, w: float, h: float) -> void:
 		var extra := "%d art. / %d bened." % [G["art"].size(), G["ben"].size()]
 		if int(G.get("ori", 0)) > 0:
 			extra += " / %d oricalco" % int(G["ori"])
+		if int(G.get("mele", 0)) > 0:
+			extra += " / %d mele" % int(G["mele"])
+		if motore.X.has("inferi"):
+			extra += " / inferi %d" % int(motore.X["inferi"].get(g, 0))
 		if not G.get("pot", []).is_empty():
 			extra += " / %d potenz." % G["pot"].size()
 		if G["impresa"].size() > 0:
@@ -1039,14 +1058,16 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 				sporco = true)
 			k += 1
 		my += 22 + sh + 6
-	var mw := (w - 16) / 3.0
+	var mw := (w - 16) / float(maxi(3, motore.MON.size()))
 	i = 0
 	for m in motore.MON.keys():
 		var liv := int(motore.MON[m]["liv"])
 		var bx := 8 + i * mw
 		var b := _pan(p, bx, my, mw - 6, h - my - 8, Color(0.13, 0.14, 0.18), Color(Dati.MONUMENTI[m]["colore"]), 2, 8)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_et(b, "%s %d/5" % [Dati.MONUMENTI[m]["n"], liv], 16 if str(Dati.MONUMENTI[m]["n"]).length() <= 6 else 13, CREMA, 0, 2 if str(Dati.MONUMENTI[m]["n"]).length() <= 6 else 4, mw - 6, font_m, true, false)
+		var corto: bool = str(Dati.MONUMENTI[m]["n"]).length() <= 6 and motore.MON.size() <= 3
+		var tit := "%s %d/5" % [Dati.MONUMENTI[m]["n"], liv] if not Dati.MONUMENTI[m].get("attivo", false) else "%s attivo" % Dati.MONUMENTI[m]["n"]
+		_et(b, tit, 16 if corto else (13 if motore.MON.size() <= 3 else 11), CREMA, 0, 2 if corto else 4, mw - 6, font_m, true, false)
 		var pot: String = Dati.MONUMENTI[m]["poteri"][liv - 1] if liv > 1 else "Solo +1 all'attributo."
 		var rp := _rtl_adatta(b, "[center]" + pot + "[/center]", 13, 4, 24, mw - 14, h - my - 8 - 28, GRIGIO, 9)
 		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -1144,7 +1165,7 @@ func _q_numero(p: Control, x: float, y: float, w: float, h: float, d: Dictionary
 		_btn(p, str(v), 26, x + (i % col) * (bw + 6), y + (i / col) * 66, bw, 60, func(): rispondi(vv))
 
 func _q_regione(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
-	_et(p, "Tocca una regione sulla mappa o scegli qui:", 15, GRIGIO, x, y, w, font_b, false, false)
+	_et(p, "Tocca la regione o sceglila qui:", 15, GRIGIO, x, y, w, font_b, false, false)
 	y += 30
 	var regs: Array = d["regioni"].duplicate()
 	regs.sort_custom(func(a, b): return Dati.nome(a) < Dati.nome(b))
@@ -1595,9 +1616,14 @@ func _finestra_fine(x: float, y: float, w: float, h: float) -> void:
 	var bw := minf(w * 0.9, 640.0)
 	var p := _pan(radice, x + (w - bw) / 2, y + h * 0.2, bw, 300, Color(0.04, 0.05, 0.08, 0.95), ORO, 3, 16)
 	var g = motore.vincitore
-	_titolo(p, "%s vince!" % motore.chi(g), 40, 0, 20, bw)
-	_et(p, Motore.NOMI_VITTORIE.get(motore.vittoria, ""), 24, CREMA, 0, 84, bw, font_m, true)
-	_et(p, "%s (%s) dopo %d giri." % [motore.nome(g), motore.chi(g), motore.giro], 20, GRIGIO, 0, 120, bw, font_b, true)
+	if g < 0:
+		_titolo(p, "Il cielo crolla!", 40, 0, 20, bw)
+		_et(p, "Atlante cede e nessuno ha il suo bonus: perdono tutti.", 22, CREMA, 0, 84, bw, font_m, true)
+		_et(p, "Dopo %d giri." % motore.giro, 20, GRIGIO, 0, 120, bw, font_b, true)
+	else:
+		_titolo(p, "%s vince!" % motore.chi(g), 40, 0, 20, bw)
+		_et(p, Motore.NOMI_VITTORIE.get(motore.vittoria, ""), 24, CREMA, 0, 84, bw, font_m, true)
+		_et(p, "%s (%s) dopo %d giri." % [motore.nome(g), motore.chi(g), motore.giro], 20, GRIGIO, 0, 120, bw, font_b, true)
 	_btn(p, "Rivedi la partita", 22, 30, 200, bw / 2 - 45, 64, _avvia_replay, not foto_iniziale.is_empty())
 	_btn(p, "Menu", 22, bw / 2 + 15, 200, bw / 2 - 45, 64, func():
 		schermo = "menu"
@@ -1792,6 +1818,16 @@ func _carte_moduli() -> Array:
 		l.append([c, "Costrutto (%d oricalco)" % int(Motore.dati_di("COSTRUTTI", c)["costo"])])
 	for c in X.get("opp", []):
 		l.append([c, "Opportunità"])
+	for c in X.get("muse_scop", []):
+		l.append([c, "Musa scoperta (Apollo)"])
+	for g in motore.n():
+		var mu: Dictionary = motore.G[g].get("musa", {})
+		if not mu.is_empty():
+			l.append([mu["id"], "Musa di %s" % motore.chi(g)])
+	for c in X.get("rel_scop", []):
+		l.append([c, "Reliquia scoperta (Efesto)"])
+	if X.has("atlante_op"):
+		l.append(["", "Atlante: %d mele nel giardino%s" % [int(X.get("mele", 0)), (", sovraccarico %d" % int(X["sovraccarico"])) if int(X.get("sovraccarico", -1)) >= 0 else ""]])
 	return l
 
 func _moduli(w: float, h: float) -> void:
@@ -1813,6 +1849,9 @@ func _moduli(w: float, h: float) -> void:
 		var id: String = l[i][0]
 		var x := x0 + (i % col) * (cw + 12)
 		var y := 90 + (i / col) * (chh + 40)
+		if id == "":
+			_et(p, l[i][1], 22, ORO2, x, y + chh * 0.4, cw, font_m, true, true)
+			continue
 		_img(p, "carte/" + id, x, y, cw, chh, func():
 			mostra_moduli = false
 			zoom_carta = id

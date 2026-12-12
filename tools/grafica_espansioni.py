@@ -497,9 +497,43 @@ def crono():
     P.salva(im, 'mostri/plancia_kronos')
 
 
+# ------------------------------------------------------------------ dei attivi: Muse, Reliquie, Porte degli Inferi
+def attivi():
+    for i, mu in enumerate(E['MUSE']):
+        im = apri(SB + 'Muse_Deck/%02d_.png' % i)
+        im = im.resize((560, int(im.height * 560 / im.width)), Image.LANCZOS)
+        P.cancella(im, (0.15, 0.03, 0.85, 0.15), soglia_v=120, soglia_s=150, allarga=3)
+        P.scrivi(im, (0.17, 0.045, 0.83, 0.135), mu['n'].upper(), 40, reg='Kanit-SemiBold.ttf', bold='Kanit-SemiBold.ttf')
+        P.cancella(im, (0.13, 0.68, 0.87, 0.93), soglia_v=120, soglia_s=150, allarga=3)
+        P.scrivi(im, (0.14, 0.69, 0.86, 0.92), mu['testo'], 26)
+        P.salva(im, 'carte/' + mu['id'])
+    f = scontorna(Image.open(SB + 'Muses/Muse.png'))
+    bb = f.getbbox()
+    if bb:
+        f = f.crop(bb)
+    f.thumbnail((700, 700), Image.LANCZOS)
+    f.save(P.OUT + 'pedine/musa.webp', 'WEBP', quality=88, method=4)
+    for i, re in enumerate(E['RELIQUIE']):
+        im = apri(SB + 'Relic_Deck/%02d_.png' % i)
+        im = im.resize((496, int(im.height * 496 / im.width)), Image.LANCZOS)
+        if re['su']:
+            P.cancella(im, (0.07, 0.49, 0.93, 0.605))
+            P.scrivi(im, (0.09, 0.497, 0.91, 0.588), re['su'], 24, interl=1.05)
+        P.cancella(im, (0.12, 0.728, 0.88, 0.782))
+        P.scrivi(im, (0.12, 0.73, 0.88, 0.78), re['n'], 26, reg='Kanit-SemiBold.ttf', bold='Kanit-SemiBold.ttf')
+        bx = (0.05, 0.79, 0.86 if re['perdite'] else 0.95, 0.96)
+        P.cancella(im, bx)
+        P.scrivi(im, (bx[0] + 0.02, bx[1], bx[2] - 0.01, bx[3]), re['testo'] or '-', 25)
+        P.salva(im, 'carte/' + re['id'])
+    import glob as _g
+    m = _g.glob('/home/claude/tts/Mods/Models/*A5B5B299C977D06A9CD8A3DB0C7BB.obj')
+    if m:
+        open(R + '/assets/modelli/portale.obj', 'w').write(open(m[0], encoding='latin-1').read())
+
+
 if __name__ == '__main__':
     tutti = {'eventi': eventi, 'evoluzioni': evoluzioni, 'imprese': imprese, 'combattimento': combattimento, 'mostri': mostri,
-             'artefatti': artefatti, 'eroi': eroi, 'templi': templi, 'dei': dei, 'mappe': mappe, 'colori': colori, 'moduli': moduli, 'crono': crono}
+             'artefatti': artefatti, 'eroi': eroi, 'templi': templi, 'dei': dei, 'mappe': mappe, 'colori': colori, 'moduli': moduli, 'crono': crono, 'attivi': attivi}
     for p in (PASSI or list(tutti)):
         print('...', p)
         tutti[p]()
