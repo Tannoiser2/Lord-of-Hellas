@@ -15,8 +15,7 @@ var pos_viste := {}                # k -> posizione attuale (per le animazioni)
 var evid: Array = []
 var evid_da := ""
 var lampi: Array = []              # [r, tipo, t]
-var tocchi := {}
-var multiplo := false
+var tocco := ToccoMappa.new()   # gesti con le dita (uguale in tutti i giochi)
 var premuto := Vector2.ZERO
 var trascinato := false
 var t := 0.0
@@ -226,51 +225,20 @@ func _limita() -> void:
 	queue_redraw()
 
 func _gui_input(e: InputEvent) -> void:
-	if e is InputEventScreenTouch:
-		if e.pressed:
-			tocchi[e.index] = e.position
-			if tocchi.size() == 1:
-				premuto = e.position
-				trascinato = false
-				multiplo = false
-			else:
-				multiplo = true
-		else:
-			if tocchi.size() == 1 and not trascinato and not multiplo:
-				_clic(e.position)
-			tocchi.erase(e.index)
-		accept_event()
-	elif e is InputEventScreenDrag:
-		if not tocchi.has(e.index):
-			tocchi[e.index] = e.position
-		var vecchio: Vector2 = tocchi[e.index]
-		if tocchi.size() >= 2:
-			var altro := Vector2.ZERO
-			for k in tocchi:
-				if k != e.index:
-					altro = tocchi[k]
-					break
-			var prima: Vector2 = vecchio - altro
-			var dopo: Vector2 = e.position - altro
-			if prima.length() > 4.0 and dopo.length() > 4.0:
-				zoom *= dopo.length() / prima.length()
-				angolo += prima.angle_to(dopo)
-			# il punto fra le due dita trascina la mappa
-			var dm = ((e.position + altro) - (vecchio + altro)) / 2.0
-			centro -= dm.rotated(-angolo) / zoom
-			trascinato = true
-			tocchi[e.index] = e.position
-		elif not multiplo:
-			# un dito solo sposta; dopo un gesto a due dita il dito rimasto non muove più la mappa finché non si staccano tutti
-			if e.position.distance_to(premuto) > 12.0:
-				trascinato = true
-			tocchi[e.index] = e.position
-			centro -= e.relative.rotated(-angolo) / (zoom * 1.0)
-		else:
-			tocchi[e.index] = e.position
+	var g := tocco.evento(e)
+	if not g.is_empty():
+		if g["clic"]:
+			_clic(g["centro"])
+		# il punto della mappa sotto le dita resta sotto le dita (zoom e rotazione attorno al centro del gesto)
+		var prima := da_schermo(g["centro"] - g["sposta"])
+		zoom *= g["zoom"]
+		angolo += g["ruota"]
+		_limita()
+		centro += prima - da_schermo(g["centro"])
 		_limita()
 		accept_event()
-	elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION:
+		return
+	if e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:
 			var prima := da_schermo(e.position)
 			zoom *= 1.1
