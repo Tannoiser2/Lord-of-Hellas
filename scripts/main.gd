@@ -1437,10 +1437,14 @@ func _dettaglio(w: float, h: float) -> void:
 		if _tocco(e):
 			dettaglio = -1
 			sporco = true)
-	var pw := minf(w * 0.62, (h * 0.36) * 1653.0 / 602.0)
+	var pw := minf(w * 0.56, (h * 0.31) * 1653.0 / 602.0)
 	var ph := pw * 602.0 / 1653.0
 	if G["eroe"] != "":
 		_img(p, "eroi/plancia_" + G["eroe"], 20, 20, pw, ph)
+	# sotto, la plancia dell'esercito con i segnalini: azioni usate, sacerdoti, attributi
+	var ah := pw * 686.0 / 1653.0
+	_plancia_armata(p, g, 20, 28 + ph, pw, ah)
+	ph += ah + 8
 	var tx := pw + 40
 	_et(p, "%s - %s" % [motore.chi(g), G["nome"]], 28, ORO2, tx, 20, w - tx - 20, font_t)
 	var righe := []
@@ -1465,6 +1469,50 @@ func _dettaglio(w: float, h: float) -> void:
 		_img(p, "carte/" + q, x, y, cw.x, cw.y)
 		x += cw.x + 10
 	_et(p, "Tocca per chiudere", 16, GRIGIO, 0, h - 30, w, font_b, true)
+
+## la plancia dell'esercito con i segnalini sopra (coordinate della plancia originale, 1653 x 686)
+func _plancia_armata(p: Control, g: int, x: float, y: float, w: float, h: float) -> void:
+	var G: Dictionary = motore.G[g]
+	var col := str(G["colore"])
+	if col == "":
+		return
+	_img(p, "armate/plancia_" + col, x, y, w, h, Callable(), TextureRect.STRETCH_SCALE)
+	var k := w / 1653.0
+	var tinta: Color = Dati.COLORI.get(col, GRIGIO)
+	var celle := {"preparazione": Rect2(80, 155, 192, 233), "caccia": Rect2(275, 155, 203, 233), "usurpazione": Rect2(482, 155, 206, 233),
+		"tempio": Rect2(80, 392, 192, 238), "reclutamento": Rect2(275, 392, 203, 238), "marcia": Rect2(482, 392, 206, 238)}
+	for a in celle:
+		if not G["usate"].has(a):
+			continue
+		var r: Rect2 = celle[a]
+		# segnalino «azione usata» al centro della casella, come sul tavolo
+		var d := minf(r.size.x, r.size.y) * 0.62 * k
+		var c := Vector2(x, y) + (r.position + r.size / 2) * k
+		_img(p, "segnalini/azione_usata", c.x - d / 2, c.y - d / 2, d, d)
+	# sacerdoti nella riserva: i primi spazi accesi
+	var xs := [605.0, 713.0, 821.0, 929.0]
+	for i in 4:
+		if i >= int(G["sac"]):
+			continue
+		var d := 70.0 * k
+		var c := Vector2(x, y) + Vector2(xs[i], 72) * k
+		var sg := _pan(p, c.x - d / 2, c.y - d / 2, d, d, Color(tinta.lightened(0.25), 0.55), Color(1, 1, 0.9, 0.9), 2, int(d / 2))
+		sg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	# attributi: il segnalino sul valore attuale (rosso se c'è un infortunio)
+	var cx := {"comando": 1108.0, "forza": 1308.0, "velocita": 1510.0}
+	for a in cx:
+		var v := clampi(motore.attr(g, a), 1, 5)
+		var cy := 510.0 - (v - 1) * 106.5
+		var d := 118.0 * k
+		var c := Vector2(x, y) + Vector2(cx[a], cy) * k
+		var ferito: bool = G["inf"][a]
+		var sg := _pan(p, c.x - d / 2, c.y - d / 2, d, d, Color(0, 0, 0, 0), Color(1, 0.35, 0.3) if ferito else ORO2, maxi(3, int(9 * k)), int(d / 2))
+		sg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if ferito and motore.base(g, a) != v:
+			var b := clampi(motore.base(g, a), 1, 5)
+			var c2 := Vector2(x, y) + Vector2(cx[a], 510.0 - (b - 1) * 106.5) * k
+			var s2 := _pan(p, c2.x - d / 2, c2.y - d / 2, d, d, Color(0, 0, 0, 0), Color(ORO2, 0.45), maxi(2, int(5 * k)), int(d / 2))
+			s2.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _diario(w: float, h: float) -> void:
 	var dw := minf(w * 0.5, 720.0)
@@ -2028,8 +2076,12 @@ func _prova(cosa: String) -> void:
 		"nuova":
 			schermo = "nuova"
 			sporco = true
+	if par.has("dettaglio"):
+		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout
+		dettaglio = int(par["dettaglio"])
+		sporco = true
 	if par.has("scatta"):
-		await get_tree().create_timer(float(par.get("dopo", "3"))).timeout
+		await get_tree().create_timer(1.0 if par.has("dettaglio") else float(par.get("dopo", "3"))).timeout
 		sporco = true
 		await get_tree().process_frame
 		await get_tree().process_frame

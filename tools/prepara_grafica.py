@@ -307,7 +307,9 @@ def plance_mostri(nomi):
 def plance_eroi(nomi):
     for k, e in C.EROI.items():
         en = {'elena': 'Helen', 'achille': 'Achilles', 'perseo': 'Perseus', 'eracle': 'Heracles'}[k]
-        im = Image.open(nomi[en + ' Board']).convert('RGB').rotate(180)
+        sorg = Image.open(nomi[en + ' Board']).convert('RGBA').rotate(180)
+        alfa = sorg.split()[3]
+        im = sorg.convert('RGB')
         for (bx, t, sz) in [((0.45, 0.115, 0.715, 0.195), 'ABILITÀ SPECIALE', 34), ((0.465, 0.465, 0.715, 0.55), 'BONUS INIZIALE', 34)]:
             cancella(im, bx, soglia_v=135, soglia_s=120)
             scrivi(im, bx, t, sz, reg='Kanit-Bold.ttf', bold='Kanit-Bold.ttf', col=(215, 212, 205))
@@ -315,14 +317,15 @@ def plance_eroi(nomi):
         scrivi(im, (0.455, 0.195, 0.71, 0.415), e['abilita'], 26)
         cancella(im, (0.465, 0.55, 0.715, 0.73), soglia_v=150)
         scrivi(im, (0.47, 0.56, 0.71, 0.72), e['bonus'], 26)
-        cancella(im, (0.08, 0.77, 0.26, 0.97), soglia_v=150)
-        scrivi(im, (0.085, 0.78, 0.30, 0.96), e['n'].upper(), 90, reg='BebasNeue-Regular.ttf', bold='BebasNeue-Regular.ttf', allinea='l')
+        cancella(im, (0.04, 0.76, 0.27, 0.97), soglia_v=150)
+        scrivi(im, (0.06, 0.78, 0.30, 0.96), e['n'].upper(), 90, reg='BebasNeue-Regular.ttf', bold='BebasNeue-Regular.ttf', allinea='l')
         cancella(im, (0.008, 0.56, 0.048, 0.95), soglia_v=150)
         # scritta verticale «EROE»
-        t = Image.new('RGBA', (300, 60), (0, 0, 0, 0))
+        t = Image.new('RGBA', (300, 70), (0, 0, 0, 0))
         ImageDraw.Draw(t).text((0, 0), 'EROE', font=fnt('BebasNeue-Regular.ttf', 52), fill=(235, 235, 235))
-        t = t.rotate(90, expand=True)
-        im.paste(t, (int(0.012 * im.width), int(0.62 * im.height)), t)
+        t = t.crop(t.getbbox()).rotate(90, expand=True)
+        im.paste(t, (int(0.014 * im.width), int(0.93 * im.height) - t.height), t)
+        im.putalpha(alfa)
         salva(im, 'eroi/plancia_' + k)
 
 
@@ -407,6 +410,75 @@ def copertina():
         im.save(R + '/ludoteca/copertina.webp', 'WEBP', quality=86)
 
 
+def plance_armate(nomi):
+    """Plance degli eserciti (azioni speciali, sacerdoti, attributi) tradotte in italiano."""
+    W0, H0 = 1653.0, 686.0
+
+    def bx(x0, y0, x1, y1):
+        return (x0 / W0, y0 / H0, x1 / W0, y1 / H0)
+
+    def verticale(im, testo, x, y_basso, alt, col=(236, 236, 236)):
+        f = fnt('BebasNeue-Regular.ttf', int(alt))
+        t = Image.new('RGBA', (int(f.getlength(testo)) + 8, int(alt * 1.25)), (0, 0, 0, 0))
+        ImageDraw.Draw(t).text((2, 0), testo, font=f, fill=col)
+        t = t.rotate(90, expand=True)
+        im.paste(t, (int(x), int(y_basso - t.height)), t)
+
+    def linea(im, x0, x1, y):
+        ImageDraw.Draw(im).line((x0, y, x1, y), fill=(225, 200, 200), width=2)
+
+    tit = dict(reg='BebasNeue-Regular.ttf', bold='BebasNeue-Regular.ttf')
+    for col, en in {'rosso': 'Red', 'verde': 'Green', 'blu': 'Blue', 'giallo': 'Yellow'}.items():
+        sorg = Image.open(nomi[en + ' Army Board']).convert('RGBA')
+        alfa = sorg.split()[3]
+        im = sorg.convert('RGB')
+        # testi da togliere (solo le zone di testo: le illustrazioni restano)
+        for z in [(84, 162, 270, 388), (284, 162, 470, 205), (492, 162, 680, 205), (698, 160, 962, 618),
+                  (84, 398, 270, 445), (284, 398, 470, 445), (492, 398, 680, 445),
+                  (16, 340, 62, 620), (520, 50, 553, 132), (994, 470, 1034, 660), (1196, 500, 1236, 660), (1396, 550, 1436, 660)]:
+            cancella(im, bx(*z), soglia_v=140, soglia_s=110, allarga=2)
+        scrivi(im, bx(88, 165, 266, 200), 'PREPARAZIONE', 38, **tit)
+        scrivi(im, bx(88, 200, 266, 220), '**SCEGLINE 2 FRA:**', 17)
+        scrivi(im, bx(88, 222, 266, 252), 'Guarisci 1 **infortunio**', 19)
+        linea(im, 120, 236, 257)
+        scrivi(im, bx(88, 261, 266, 309), 'Pesca 1 **carta combattimento**', 19)
+        linea(im, 120, 236, 314)
+        scrivi(im, bx(88, 318, 266, 384), 'Recluta 1 **oplita** (nella **regione** del tuo **eroe**)', 19)
+        scrivi(im, bx(288, 166, 466, 202), 'CACCIA', 40, **tit)
+        scrivi(im, bx(496, 166, 676, 202), 'USURPAZIONE', 40, **tit)
+        scrivi(im, bx(88, 402, 266, 442), 'COSTRUISCI TEMPIO', 36, **tit)
+        scrivi(im, bx(288, 402, 466, 442), 'RECLUTAMENTO', 40, **tit)
+        scrivi(im, bx(496, 402, 676, 442), 'MARCIA', 40, **tit)
+        scrivi(im, bx(702, 166, 958, 204), 'COSTRUISCI MONUMENTO', 40, **tit)
+        scrivi(im, bx(706, 210, 954, 262), 'Tutti i **giocatori** tolgono i sacerdoti da tutti i **monumenti**', 19)
+        linea(im, 760, 900, 272)
+        scrivi(im, bx(706, 278, 954, 330), 'Aggiungi il livello successivo al **monumento** scelto', 19)
+        linea(im, 760, 900, 338)
+        scrivi(im, bx(706, 344, 954, 396), 'Prendi un **sacerdote** per ogni **tempio** che controlli', 19)
+        scrivi(im, bx(702, 420, 958, 456), 'FINE DEL GIRO', 40, **tit)
+        scrivi(im, bx(706, 458, 954, 506), 'Tutti i **giocatori** tolgono i segnalini **azione usata**', 19)
+        linea(im, 760, 900, 514)
+        scrivi(im, bx(706, 520, 954, 568), 'Tira il **dado dei mostri** per ogni **mostro** sulla **mappa**', 19)
+        linea(im, 760, 900, 576)
+        scrivi(im, bx(706, 580, 954, 612), 'Pesca una **carta evento**', 19)
+        verticale(im, 'AZIONI SPECIALI', 20, 616, 40)
+        verticale(im, 'SACERDOTI', 523, 130, 26)
+        verticale(im, 'COMANDO', 997, 656, 36)
+        verticale(im, 'FORZA', 1199, 656, 36)
+        verticale(im, 'VELOCITÀ', 1399, 656, 36)
+        im.putalpha(alfa)
+        salva(im, 'armate/plancia_' + col)
+
+
+def icone():
+    os.makedirs(OUT + 'icone', exist_ok=True)
+    for arma, (f, i) in {'arco': ('cc24', 0), 'torcia': ('cc24', 6), 'mazza': ('cc24', 8), 'ascia': ('cc24', 12), 'lancia': ('cc24', 15), 'spada': ('cc24', 20)}.items():
+        c = carta(f, i)
+        w, h = c.size
+        ic = c.crop((int(0.045 * w), int(0.04 * h), int(0.215 * w), int(0.155 * h))).resize((96, 96), Image.LANCZOS)
+        ic.save(OUT + 'icone/' + arma + '.webp', 'WEBP', quality=90)
+
+
 if __name__ == '__main__':
     os.makedirs(OUT + 'segnalini', exist_ok=True)
     nomi = {}
@@ -424,19 +496,10 @@ if __name__ == '__main__':
     for o in d['ObjectStates']:
         walk(o)
     passi = sys.argv[2].split(',') if len(sys.argv) > 2 else ['mappa', 'figure', 'segnalini', 'modelli', 'copertina', 'combattimento',
-                                                               'attacchi', 'eventi', 'artefatti', 'benedizioni', 'templi', 'mostri', 'eroi']
+                                                               'attacchi', 'eventi', 'artefatti', 'benedizioni', 'templi', 'mostri', 'eroi', 'armate', 'icone']
     for p in passi:
         print('...', p)
         {'mappa': mappa, 'figure': lambda: figure(nomi), 'segnalini': segnalini, 'modelli': modelli, 'copertina': copertina,
          'combattimento': carte_combattimento, 'attacchi': carte_attacco, 'eventi': carte_eventi, 'artefatti': carte_artefatti,
-         'benedizioni': carte_benedizioni, 'templi': carte_tempio, 'mostri': lambda: plance_mostri(nomi), 'eroi': lambda: plance_eroi(nomi)}[p]()
+         'benedizioni': carte_benedizioni, 'templi': carte_tempio, 'mostri': lambda: plance_mostri(nomi), 'eroi': lambda: plance_eroi(nomi), 'armate': lambda: plance_armate(nomi), 'icone': icone}[p]()
     print('fatto')
-
-
-def icone():
-    os.makedirs(OUT + 'icone', exist_ok=True)
-    for arma, (f, i) in {'arco': ('cc24', 0), 'torcia': ('cc24', 6), 'mazza': ('cc24', 8), 'ascia': ('cc24', 12), 'lancia': ('cc24', 15), 'spada': ('cc24', 20)}.items():
-        c = carta(f, i)
-        w, h = c.size
-        ic = c.crop((int(0.045 * w), int(0.04 * h), int(0.215 * w), int(0.155 * h))).resize((96, 96), Image.LANCZOS)
-        ic.save(OUT + 'icone/' + arma + '.webp', 'WEBP', quality=90)
