@@ -24,7 +24,9 @@ static func elenco(m: Motore) -> Array:
 			i += 1
 		if m.R[r]["tempio"]:
 			var delfi: bool = str(Dati.REGIONI[r]["santuario"]) == "delfi"
-			l.append({"k": "tempio_" + r, "tipo": "delfi" if delfi else "tempio", "p": a + Vector2(-58, 14), "r": r})
+			var cc := m.ctrl(r)
+			var colt: Color = Dati.COLORI[m.G[cc]["colore"]] if cc >= 0 and m.G[cc]["colore"] != "" else Color(0.6, 0.6, 0.6)
+			l.append({"k": "tempio_" + r, "tipo": "delfi" if delfi else "tempio", "p": a + Vector2(-62, 18), "r": r, "col": colt})
 	for g in m.n():
 		var pos: String = m.G[g]["pos"]
 		if pos == "" or m.G[g]["eroe"] == "":

@@ -16,6 +16,7 @@ var evid: Array = []
 var evid_da := ""
 var lampi: Array = []              # [r, tipo, t]
 var tocchi := {}
+var multiplo := false
 var premuto := Vector2.ZERO
 var trascinato := false
 var t := 0.0
@@ -136,7 +137,10 @@ func _pezzo(p: Dictionary, s: float) -> void:
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.95, 0.85, 0.5))
 				draw_rect(Rect2(c + Vector2(-14, 2) * s, Vector2(28, 7) * s), Color(0.2, 0.15, 0.05), false, 1.5)
 		"tempio", "delfi":
-			_tempio(c, s, p["tipo"] == "delfi")
+			# tempio costruito: base scura con il colore di chi controlla la regione, ben visibile sulla mappa
+			draw_circle(c + Vector2(0, -12) * s, 30 * s, Color(0.06, 0.06, 0.08, 0.82))
+			draw_arc(c + Vector2(0, -12) * s, 30 * s, 0, TAU, 40, p.get("col", Color.WHITE), 4.0 * s, true)
+			_tempio(c + Vector2(0, 6) * s, s * 1.45, p["tipo"] == "delfi")
 		"eroe":
 			var tx := img(p["img"])
 			var h := 70.0 * s
@@ -228,30 +232,42 @@ func _gui_input(e: InputEvent) -> void:
 			if tocchi.size() == 1:
 				premuto = e.position
 				trascinato = false
+				multiplo = false
+			else:
+				multiplo = true
 		else:
-			if tocchi.size() == 1 and not trascinato:
+			if tocchi.size() == 1 and not trascinato and not multiplo:
 				_clic(e.position)
 			tocchi.erase(e.index)
 		accept_event()
 	elif e is InputEventScreenDrag:
-		if tocchi.size() >= 2 and tocchi.has(e.index):
+		if not tocchi.has(e.index):
+			tocchi[e.index] = e.position
+		var vecchio: Vector2 = tocchi[e.index]
+		if tocchi.size() >= 2:
 			var altro := Vector2.ZERO
 			for k in tocchi:
 				if k != e.index:
 					altro = tocchi[k]
 					break
-			var prima: Vector2 = tocchi[e.index] - altro
+			var prima: Vector2 = vecchio - altro
 			var dopo: Vector2 = e.position - altro
 			if prima.length() > 4.0 and dopo.length() > 4.0:
 				zoom *= dopo.length() / prima.length()
 				angolo += prima.angle_to(dopo)
+			# il punto fra le due dita trascina la mappa
+			var dm = ((e.position + altro) - (vecchio + altro)) / 2.0
+			centro -= dm.rotated(-angolo) / zoom
 			trascinato = true
 			tocchi[e.index] = e.position
-		else:
+		elif not multiplo:
+			# un dito solo sposta; dopo un gesto a due dita il dito rimasto non muove più la mappa finché non si staccano tutti
 			if e.position.distance_to(premuto) > 12.0:
 				trascinato = true
 			tocchi[e.index] = e.position
 			centro -= e.relative.rotated(-angolo) / (zoom * 1.0)
+		else:
+			tocchi[e.index] = e.position
 		_limita()
 		accept_event()
 	elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION:

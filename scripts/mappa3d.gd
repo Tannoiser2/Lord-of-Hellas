@@ -15,6 +15,7 @@ var dist := 13.0
 var yaw := 0.0
 var pitch := 0.95
 var tocchi := {}
+var multiplo := false
 var premuto := Vector2.ZERO
 var trascinato := false
 var nodi := {}                      # k -> Node3D
@@ -407,30 +408,44 @@ func _gui_input(e: InputEvent) -> void:
 			if tocchi.size() == 1:
 				premuto = e.position
 				trascinato = false
+				multiplo = false
+			else:
+				multiplo = true
 		else:
-			if tocchi.size() == 1 and not trascinato:
+			if tocchi.size() == 1 and not trascinato and not multiplo:
 				_clic(e.position)
 			tocchi.erase(e.index)
 		accept_event()
 	elif e is InputEventScreenDrag:
-		if tocchi.size() >= 2 and tocchi.has(e.index):
+		if not tocchi.has(e.index):
+			tocchi[e.index] = e.position
+		var vecchio: Vector2 = tocchi[e.index]
+		if tocchi.size() >= 2:
 			var altro := Vector2.ZERO
 			for k in tocchi:
 				if k != e.index:
 					altro = tocchi[k]
 					break
-			var prima: Vector2 = tocchi[e.index] - altro
+			var prima: Vector2 = vecchio - altro
 			var dopo: Vector2 = e.position - altro
 			if prima.length() > 4.0 and dopo.length() > 4.0:
 				dist *= prima.length() / dopo.length()
-				yaw -= prima.angle_to(dopo)
+				# la mappa gira come girano le dita
+				yaw += prima.angle_to(dopo)
+			# due dita che salgono o scendono insieme inclinano la mappa
+			var dm = ((e.position + altro) - (vecchio + altro)) / 2.0
+			pitch = clampf(pitch + dm.y * 0.006, 0.25, 1.45)
+			_camera()
 			trascinato = true
 			tocchi[e.index] = e.position
-		else:
+		elif not multiplo:
+			# un dito solo sposta; dopo un gesto a due dita il dito rimasto non muove più la mappa finché non si staccano tutti
 			if e.position.distance_to(premuto) > 12.0:
 				trascinato = true
 			tocchi[e.index] = e.position
 			_sposta(e.relative)
+		else:
+			tocchi[e.index] = e.position
 		accept_event()
 	elif e is InputEventMouseButton and e.device != InputEvent.DEVICE_ID_EMULATION:
 		if e.button_index == MOUSE_BUTTON_WHEEL_UP and e.pressed:

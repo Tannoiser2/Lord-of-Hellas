@@ -42,6 +42,7 @@ var diario: Array = []
 var mostra_diario := false
 var dettaglio := -1               # giocatore aperto nel pannello di dettaglio
 var zoom_carta := ""
+var mostro_dett := ""          # mostro aperto nella scheda (plancia, ferite, evoluzioni)
 var scene_coda: Array = []        # carte da mostrare in grande
 var scena_ora := {}
 var scena_t := 0.0
@@ -441,7 +442,9 @@ func _nuova(w: float, h: float) -> void:
 		if online > 0:
 			_apri_sala()
 		else:
-			_inizia_partita(), umani > 0 and (online == 0 or rete.web), ROSSO, font_m)
+			_inizia_partita(), online == 0 or rete.web, ROSSO, font_m)
+	if umani == 0:
+		_et(radice, "Tutti al computer: guarderai la partita fra gli avversari artificiali.", 18, AZZURRO, x, h - 128, cw, font_b)
 	if online > 0 and not rete.web:
 		_et(radice, "La partita online funziona nella versione web (GitHub Pages).", 18, Color(1, 0.6, 0.5), x, h - 128, cw, font_b)
 
@@ -731,6 +734,8 @@ func _tavolo(w: float, h: float) -> void:
 		_dettaglio(w, h)
 	if mostra_diario:
 		_diario(w, h)
+	if mostro_dett != "":
+		_mostro_dettaglio(w, h)
 	if zoom_carta != "":
 		_zoom(w, h)
 	if sipario >= 0 and not ospite:
@@ -847,7 +852,7 @@ func _scheda(g: int, x: float, y: float, w: float, h: float) -> void:
 func _pannello_destro(x: float, y: float, w: float, h: float) -> void:
 	_pan(radice, x, y, w, h, Color(0.07, 0.08, 0.11), Color(0, 0, 0, 0), 0, 0)
 	var d := domanda_attiva()
-	var info_h := clampf(h * 0.3, 190.0, 300.0)
+	var info_h := clampf(h * 0.36, 240.0, 370.0)
 	var qh := h - info_h - 10
 	var qy := y + 6
 	if consigli and not d.is_empty() and _mia(d) and not ospite:
@@ -860,18 +865,51 @@ func _pannello_destro(x: float, y: float, w: float, h: float) -> void:
 
 func _info(x: float, y: float, w: float, h: float) -> void:
 	var p := _pan(radice, x, y, w, h, Color(0.09, 0.1, 0.13), ORO.darkened(0.6), 1, 10)
-	_et(p, "Imprese", 17, ORO2, 8, 2, w * 0.6, font_m)
-	var cw := _carta_dim((w - 24) / 3.0, h * 0.52)
+	# i mostri sulla mappa: tocca per vedere la plancia, le ferite e le evoluzioni
+	_et(p, "Mostri", 17, Color(0.85, 0.6, 1.0), 8, 2, 80, font_m)
+	var mm := motore.mostri_in_gioco()
+	var ms := minf(54.0, (w - 90) / maxf(1, mm.size()) - 4)
 	var i := 0
+	for m in mm:
+		var mk: String = m
+		var bx := 86 + i * (ms + 4)
+		var b := _pan(p, bx, 2, ms, ms, Color(0.16, 0.12, 0.2), Color(0.6, 0.35, 0.8), 2, 8)
+		b.gui_input.connect(func(e):
+			if _tocco(e):
+				mostro_dett = mk
+				sporco = true)
+		_img(b, "mostri/" + m, 2, 2, ms - 4, ms - 4)
+		var fatte := 0
+		for f in motore.MO[m]["ferite"]:
+			if int(f[2]) >= 0:
+				fatte += 1
+		_et(b, "%d/%d" % [fatte, motore.MO[m]["ferite"].size()], 12, CREMA, 0, ms - 17, ms - 3, font_m, true, false)
+		i += 1
+	if mm.is_empty():
+		_et(p, "nessun mostro sulla mappa", 15, GRIGIO, 90, 6, w - 100)
+	var y0 := 2 + 54 + 4
+	_et(p, "Imprese", 17, ORO2, 8, y0, w * 0.6, font_m)
+	var cw := _carta_dim((w * 0.6 - 20) / 3.0, (h - y0) * 0.5)
+	# la carta Tempio di questa partita (quali templi danno la Scelta di Benedizioni, premio dell'Oracolo)
+	var tx0 := 8 + 3 * (cw.x + 4) + 6
+	var tw := w - tx0 - 8
+	_et(p, "Templi %d/%d" % [motore.templi_fatti, motore.max_templi], 17, Color(1, 0.92, 0.6), tx0, y0, tw, font_m, false, false)
+	if not motore.carta_tempio.is_empty():
+		var ct: String = "tempio_" + str(motore.carta_tempio["id"])
+		var th := minf(cw.y, tw * 496.0 / 693.0)
+		_img(p, "carte/" + ct, tx0, y0 + 24, tw, th, func():
+			zoom_carta = ct
+			sporco = true)
+	i = 0
 	for q in motore.slot_imprese:
 		var qq: String = q
-		_img(p, "carte/" + q, 8 + i * (cw.x + 4), 26, cw.x, cw.y, func():
+		_img(p, "carte/" + q, 8 + i * (cw.x + 4), y0 + 24, cw.x, cw.y, func():
 			zoom_carta = qq
 			sporco = true)
 		i += 1
 	if motore.slot_imprese.is_empty():
-		_et(p, "nessuna impresa sul tabellone", 15, GRIGIO, 8, 30, w - 16)
-	var my := 26 + cw.y + 6
+		_et(p, "nessuna impresa sul tabellone", 15, GRIGIO, 8, y0 + 28, w - 16)
+	var my := y0 + 24 + cw.y + 6
 	var mw := (w - 16) / 3.0
 	i = 0
 	for m in ["zeus", "atena", "ermes"]:
@@ -1336,7 +1374,7 @@ func _finestra_caccia(x: float, y: float, w: float, h: float) -> void:
 	var by := y + 10
 	var p := _pan(radice, bx, by, bw, th + 70, Color(0.05, 0.05, 0.07, 0.92), Color(0.7, 0.3, 0.9), 2, 12)
 	_img(p, "mostri/plancia_" + m, 0, 0, bw, th, func():
-		zoom_carta = "plancia_" + m
+		mostro_dett = m
 		sporco = true)
 	var fer: Array = motore.MO[m]["ferite"]
 	var fw := minf(56.0, (bw - 20) / maxf(1, fer.size()) - 4)
@@ -1513,6 +1551,68 @@ func _plancia_armata(p: Control, g: int, x: float, y: float, w: float, h: float)
 			var c2 := Vector2(x, y) + Vector2(cx[a], 510.0 - (b - 1) * 106.5) * k
 			var s2 := _pan(p, c2.x - d / 2, c2.y - d / 2, d, d, Color(0, 0, 0, 0), Color(ORO2, 0.45), maxi(2, int(5 * k)), int(d / 2))
 			s2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+## scheda di un mostro: la sua plancia grande, le ferite (fatte e da fare, con i premi) e le evoluzioni in gioco
+func _mostro_dettaglio(w: float, h: float) -> void:
+	var m := mostro_dett
+	var M: Dictionary = motore.MO[m]
+	var p := _pan(radice, 0, 0, w, h, Color(0.02, 0.03, 0.05, 0.95), Color(0, 0, 0, 0), 0, 0)
+	p.gui_input.connect(func(e):
+		if _tocco(e):
+			mostro_dett = ""
+			sporco = true)
+	var pw := minf(w * 0.62, (h - 220) * 1182.0 / 788.0)
+	var ph := pw * 788.0 / 1182.0
+	_img(p, "mostri/plancia_" + m, 20, 20, pw, ph)
+	var tx := pw + 40
+	var tw := w - tx - 20
+	_titolo(p, Dati.MOSTRI[m]["n"], 40, tx, 20, tw)
+	var dove: String = Dati.nome(M["reg"]) if M["reg"] != "" else "non è sulla mappa"
+	var righe := ["Si trova in: " + dove]
+	var fatte := 0
+	for f in M["ferite"]:
+		if int(f[2]) >= 0:
+			fatte += 1
+	righe.append("Ferite: %d fatte su %d" % [fatte, M["ferite"].size()])
+	var chi := {}
+	for f in M["ferite"]:
+		if int(f[2]) >= 0:
+			chi[int(f[2])] = chi.get(int(f[2]), 0) + 1
+	for g in chi:
+		righe.append("  %d da %s" % [chi[g], motore.chi(g)])
+	righe.append("Bordo blu: premio sacerdote. Bordo giallo: premio artefatto.")
+	_et(p, "\n".join(righe), 20, CREMA, tx, 84, tw)
+	# evoluzioni con regola nuova: le loro carte
+	var ev := []
+	for e in Dati.EVENTI_MOSTRO.values():
+		if e["mostro"] == m and e["evolve"].has("regola") and M["evol"].has(e["evolve"]["regola"]):
+			ev.append(e["id"])
+	if not ev.is_empty():
+		_et(p, "Evoluzioni in gioco", 20, Color(0.85, 0.6, 1.0), tx, 300, tw, font_m)
+		var cd := _carta_dim(minf(170.0, tw / 2.0), h - 360)
+		var i := 0
+		for e in ev:
+			var ee: String = e
+			_img(p, "carte/" + e, tx + i * (cd.x + 10), 334, cd.x, cd.y, func():
+				zoom_carta = ee
+				sporco = true)
+			i += 1
+	# striscia delle ferite
+	var fer: Array = M["ferite"]
+	var fw := minf(96.0, (pw - 20) / maxf(1, fer.size()) - 8)
+	var i := 0
+	for f in fer:
+		var fx := 20 + i * (fw + 8)
+		var b := _pan(p, fx, ph + 40, fw, fw, Color(0.15, 0.15, 0.18), Color(0.4, 0.6, 1.0) if f[1] == "P" else (Color(1, 0.85, 0.3) if f[1] == "A" else Color(0.5, 0.15, 0.15)), 3, 8)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_img(b, "icone/" + f[0], 5, 5, fw - 10, fw - 10)
+		if int(f[2]) >= 0:
+			var seg := _pan(b, 0, 0, fw, fw, Color(Dati.COLORI[motore.G[int(f[2])]["colore"]], 0.75), Color(1, 1, 1), 2, 8)
+			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_et(seg, "X", int(fw * 0.6), Color.WHITE, 0, fw * 0.12, fw, font_m, true, false)
+		_et(p, Dati.NOMI_ARMI[f[0]], 14, GRIGIO, fx - 6, ph + 44 + fw, fw + 12, font_b, true, false)
+		i += 1
+	_et(p, "Tocca per chiudere", 16, GRIGIO, 0, h - 30, w, font_b, true)
 
 func _diario(w: float, h: float) -> void:
 	var dw := minf(w * 0.5, 720.0)
@@ -2080,8 +2180,14 @@ func _prova(cosa: String) -> void:
 		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout
 		dettaglio = int(par["dettaglio"])
 		sporco = true
+	if par.has("mostro"):
+		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout
+		var mm := motore.mostri_in_gioco()
+		if not mm.is_empty():
+			mostro_dett = mm[0]
+		sporco = true
 	if par.has("scatta"):
-		await get_tree().create_timer(1.0 if par.has("dettaglio") else float(par.get("dopo", "3"))).timeout
+		await get_tree().create_timer(1.0 if par.has("dettaglio") or par.has("mostro") else float(par.get("dopo", "3"))).timeout
 		sporco = true
 		await get_tree().process_frame
 		await get_tree().process_frame
