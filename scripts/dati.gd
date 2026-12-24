@@ -22,6 +22,7 @@ static var ESERCITI := ["rosso", "blu", "verde", "giallo"]
 static var E := {}              # espansioni (assets/dati/espansioni.json, scritto da tools/espansioni.py)
 static var BASE := {}           # copia intatta dei dati della scatola base
 static var PORTI: Array = []      # regioni con un porto (regola dei porti del Reworked)
+static var ROTTA: Array = []      # la rotta marittima occupata da Ceto [a, b]: nessun eroe o oplita può usarla
 static var REWORKED := false    # regole «Reworked» attive nella partita in corso
 const ORDINE_AZIONI := ["preparazione", "caccia", "usurpazione", "tempio", "reclutamento", "marcia", "monumento"]
 const ATTR := ["comando", "forza", "velocita"]
@@ -45,6 +46,12 @@ static func carica() -> void:
 ## ricostruisce le tabelle per la partita: scatola base, oppure Reworked con le espansioni e la mappa per il numero di giocatori
 static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 	carica()
+	ROTTA = []
+	if regole.get("all_in", false):
+		regole = regole.duplicate()
+		for d in ["poseidone", "apollo", "ade"]:
+			regole.erase("dio_" + d)
+		n_giocatori = 6        # la variante All-in si gioca sempre sulla mappa grande
 	D = BASE.duplicate(true)
 	REWORKED = bool(regole.get("reworked", false))
 	COMBATTIMENTO = {}
@@ -98,7 +105,8 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 				D["COMBATTIMENTO"].append({"id": c["id"], "arma": c["arma"], "forza": c["forza"], "perdite": c["perdite"], "eff": c["id"],
 					"nome": c["n"], "testo": c["testo"], "su": _su_arma(c["arma"]), "addestramento": true})
 		# un dio in modalità attiva, già completo in Messenia; Zeus, Atena ed Ermes lasciano il posto ad Ade, Poseidone e Apollo semplici
-		var attivo := dio_attivo(regole)
+		var all_in: bool = regole.get("all_in", false)
+		var attivo := "" if all_in else dio_attivo(regole)
 		var sostituto := {"zeus": "ade", "atena": "poseidone", "ermes": "apollo"}
 		regole = regole.duplicate()
 		if sostituto.has(attivo):
@@ -133,7 +141,13 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 			for b in E["BENEDIZIONI_NUOVE"]:
 				if E["BENEDIZIONI_NUOVE"][b]["dio"] == d:
 					D["BENEDIZIONI"][b] = E["BENEDIZIONI_NUOVE"][b]
-		if attivo != "":
+		var attivi := {}
+		if all_in:
+			attivi = {"ade": "messenia", "efesto": "creta", "poseidone": "atlantide_nord", "apollo": "misia", "atlante": ""}
+		elif attivo != "":
+			attivi = {attivo: "messenia"}
+		for att in attivi:
+			attivo = att
 			var mon := {}
 			if sostituto.has(attivo):
 				mon = BASE["MONUMENTI"][attivo].duplicate(true)
@@ -153,7 +167,7 @@ static func imposta(regole: Dictionary, n_giocatori: int) -> void:
 				for re in E["RELIQUIE"]:
 					D["COMBATTIMENTO"].append({"id": re["id"], "arma": re["arma"], "forza": re["forza"], "perdite": re["perdite"], "eff": re["id"],
 						"nome": re["n"], "testo": re["testo"], "su": re["su"], "addestramento": true})
-			mon["regione"] = "messenia"
+			mon["regione"] = attivi[att]
 			mon["attivo"] = true
 			mon["poteri"] = ["", "", "", "", pulito(E["DEI"][attivo]["attivo"])]
 			D["MONUMENTI"][attivo] = mon
@@ -253,7 +267,25 @@ static func nome(r: String) -> String:
 	return REGIONI[r]["n"] if REGIONI.has(r) else r
 
 static func vicini(r: String) -> Array:
+	if not REGIONI.has(r):
+		return []
+	if not ROTTA.is_empty() and ROTTA.has(r):
+		var altra: String = ROTTA[1] if ROTTA[0] == r else ROTTA[0]
+		return REGIONI[r]["vicini"].filter(func(x): return x != altra)
+	return REGIONI[r]["vicini"]
+
+## come vicini(), ma senza badare a Ceto (i mostri non sono fermati)
+static func vicini_tutti(r: String) -> Array:
 	return REGIONI[r]["vicini"] if REGIONI.has(r) else []
+
+## tutte le rotte marittime [a, b]
+static func rotte() -> Array:
+	var l := []
+	for a in REGIONI:
+		for b in REGIONI[a].get("mare", []):
+			if a < b:
+				l.append([a, b])
+	return l
 
 static func confinano(a: String, b: String) -> bool:
 	return vicini(a).has(b)

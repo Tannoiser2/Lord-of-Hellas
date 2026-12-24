@@ -1073,6 +1073,26 @@
  },
  "IMPRESE_NUOVE": [
   {
+   "id": "piritoo",
+   "n": "Le nozze di Piritoo",
+   "regione": "attica",
+   "gradini": [
+    {
+     "M": 1
+    },
+    {
+     "M": 1,
+     "L": 2
+    },
+    {
+     "M": 1,
+     "L": 3
+    }
+   ],
+   "premio": "Tieni questa carta. Scartala durante un **Movimento degli Opliti** per muovere tutti i tuoi **Opliti** invece di un numero pari al tuo **Comando**.",
+   "tieni": true
+  },
+  {
    "id": "persefone",
    "n": "Salvare Persefone",
    "regione": "atlantide_sud",

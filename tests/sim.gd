@@ -18,7 +18,7 @@ func _init() -> void:
 		for i in ng:
 			gs.append({"nome": "IA %d" % (i + 1), "tipo": "ia"})
 		var rw := OS.get_environment("RW") == "1"
-		if args.size() > 2 and p == 0:
+		if args.size() > 2 and (p == 0 or args[2] == "tutto"):
 			m.registro.connect(func(t, tipo): print("  ", t))
 		var fatto := [false]
 		m.finita.connect(func(g, c): fatto[0] = true)

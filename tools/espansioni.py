@@ -159,6 +159,9 @@ EFFETTI_NUOVI = {
 
 # ------------------------------------------------------------------ imprese nuove e correzioni Reworked
 IMPRESE_NUOVE = [
+    {'id': 'piritoo', 'n': 'Le nozze di Piritoo', 'regione': 'attica',
+     'gradini': [{'M': 1}, {'M': 1, 'L': 2}, {'M': 1, 'L': 3}],
+     'premio': 'Tieni questa carta. Scartala durante un **Movimento degli Opliti** per muovere tutti i tuoi **Opliti** invece di un numero pari al tuo **Comando**.', 'tieni': True},
     {'id': 'persefone', 'n': 'Salvare Persefone', 'regione': 'atlantide_sud', 'regione_alt': 'epiro',
      'gradini': [{'B': 1}, {'B': 1, 'P': 1}, {'B': 1, 'sacrifica': 1}],
      'premio': 'Usa un livello a scelta (anche non costruito) di un **Monumento** a scelta.'},

@@ -59,6 +59,8 @@ func evidenzia(regioni: Array, da := "") -> void:
 	queue_redraw()
 
 func lampo(r: String, tipo: String) -> void:
+	if not Dati.REGIONI.has(r):
+		return
 	lampi.append([r, tipo, 0.0])
 
 func centra_su(r: String) -> void:

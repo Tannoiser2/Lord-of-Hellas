@@ -9,16 +9,59 @@ extends RefCounted
 var motore: Motore
 var piano := {}          # g -> obiettivo del turno {eroe: regione, speciale: azione}
 var _coda: Array = []
+var simulazioni := 0        # quante partite di prova per turno (0 = solo regole a priorità)
+var tempo_ms := 0           # oppure quanto pensare al massimo (0 = nessun limite)
+var livelli := {}           # g -> simulazioni, se diverso per giocatore (prove)
+var _occupata := false
+var caso := {}              # prove: scelte di questo tipo fatte a caso, per misurarne il valore
+static var valori_carte := {}    # quanto valgono benedizioni, artefatti, Muse (misurato da tests/dati_carte.gd)
 
 func rispondi_dopo(g: int, d: Dictionary) -> void:
 	_coda.append([g, d])
 	_svuota.call_deferred()
 
+## il consiglio per una persona: cerca il piano migliore per questo turno (una volta sola), poi avvisa
+var _pensa := {}
+func pensa_consiglio(g: int, id, fatto: Callable) -> void:
+	if is_same(_pensa.get("t", null), motore.T) or is_same(piano.get(g, {}).get("t", null), motore.T):
+		return
+	var t0: Dictionary = motore.T
+	_pensa = {"t": t0}
+	var p: Dictionary = await IAProva.cerca(motore, g, simulazioni, tempo_ms, func(): return motore.aperte.has(id))
+	if is_instance_valid(motore) and is_same(motore.T, t0):
+		if p.is_empty():
+			p = {}
+		p["t"] = t0
+		p["fatte"] = {}
+		if not p.has("speciale"):
+			p["speciale"] = scegli_speciale(g)
+		piano[g] = p
+		fatto.call()
+
+func pensa(g: int) -> bool:
+	return is_same(_pensa.get("t", null), motore.T) and not is_same(piano.get(g, {}).get("t", null), motore.T)
+
 func _svuota() -> void:
+	if _occupata:
+		return
+	_occupata = true
 	while not _coda.is_empty():
 		var x: Array = _coda.pop_front()
-		if motore.aperte.has(x[1]["id"]):
-			motore.rispondi(x[1]["id"], decidi(x[0], x[1]))
+		if not is_instance_valid(motore) or not motore.aperte.has(x[1]["id"]):
+			continue
+		var g: int = x[0]
+		if x[1].get("tipo", "") == "turno" and int(livelli.get(g, simulazioni)) > 0 and not is_same(piano.get(g, {}).get("t", null), motore.T):
+			var t0: Dictionary = motore.T
+			var p: Dictionary = await IAProva.cerca(motore, g, int(livelli.get(g, simulazioni)), tempo_ms)
+			if not is_instance_valid(motore) or not motore.aperte.has(x[1]["id"]):
+				continue
+			p["t"] = t0
+			p["fatte"] = {}
+			if not p.has("speciale"):
+				p["speciale"] = scegli_speciale(g)
+			piano[g] = p
+		motore.rispondi(x[1]["id"], decidi(g, x[1]))
+	_occupata = false
 
 # ------------------------------------------------------------------ utilità
 func _m() -> Motore:
@@ -192,9 +235,15 @@ func turno(g: int, d: Dictionary) -> Variant:
 		return {"a": "normale", "k": "cura"}
 	if ks.has("normale:impresa"):
 		return {"a": "normale", "k": "impresa"}
+	var extra: String = P.get("f_extra", "")
+	if extra == "" and not P.has("f_sp") and ks.has("normale:aiuto_atlante") and int(m.X.get("atlante_bonus", -1)) != g and meta_eroe(g, P["speciale"]) == m.G[g]["pos"]:
+		extra = "aiuto_atlante"
+	if extra != "" and ks.has("normale:" + extra) and not P["fatte"].has("eroe"):
+		P["fatte"]["eroe"] = true
+		return {"a": "normale", "k": extra}
 	if ks.has("normale:eroe") and not P["fatte"].has("eroe"):
 		P["fatte"]["eroe"] = true
-		var dest := meta_eroe(g, P["speciale"])
+		var dest: String = P["f_eroe"] if P.has("f_eroe") else meta_eroe(g, P["speciale"])
 		if dest != m.G[g]["pos"]:
 			P["eroe"] = dest
 			return {"a": "normale", "k": "eroe"}
@@ -205,7 +254,7 @@ func turno(g: int, d: Dictionary) -> Variant:
 	# 5. opliti
 	if ks.has("normale:opliti") and not P["fatte"].has("opliti"):
 		P["fatte"]["opliti"] = true
-		if not _mosse_buone(g).is_empty():
+		if not _mosse_buone(g).is_empty() and P.get("f_opliti", "") != "fermi":
 			return {"a": "normale", "k": "opliti"}
 		if ks.has("ben:volontari"):
 			return {"a": "ben", "k": "volontari"}
@@ -224,7 +273,9 @@ func turno(g: int, d: Dictionary) -> Variant:
 	if ks.has("opp:op_donazione") and m.G[g]["art"].any(func(a): return not a["carico"]):
 		return {"a": "opp", "k": "op_donazione"}
 	# 6. azione speciale (ricalcolata dopo i movimenti)
-	var sp := scegli_speciale(g)
+	var sp: String = P["f_sp"] if P.has("f_sp") and int(m.T["fatte"]) == 0 else scegli_speciale(g)
+	if P.has("f_sp") and not ks.has("speciale:" + sp):
+		sp = scegli_speciale(g)
 	if ks.has("speciale:" + sp):
 		return {"a": "speciale", "k": sp}
 	if ks.has("speciale:caccia_lotta") and sp == "caccia":
@@ -291,10 +342,14 @@ func scegli_speciale(g: int) -> String:
 				extra = bonus_mostro(g, mo) * p
 		s["caccia"] = 2.0 + best * 7.0 + extra + pesi["forza"] - m.infortuni(g) * 1.2
 	if m.perche_no(g, "usurpazione") == "":
-		var v := valore_regione(g, pos)
-		if m.ctrl(pos) == g:
-			v = 1.0
-		s["usurpazione"] = 2.0 + v * 0.8 + float(m.altri_in(pos, g).size()) * 1.5
+		var v := 0.0
+		if pos != "" and (m.G[g]["glorie"].has(Dati.terra(pos)) or m.rw()):
+			v = 1.0 if m.ctrl(pos) == g else valore_regione(g, pos)
+			v = v * 0.8 + float(m.altri_in(pos, g).size()) * 1.5
+		for r in m._musa_usurpa(g):
+			# la Musa si perde: si usa solo per una regione che vale davvero
+			v = maxf(v, valore_regione(g, r) * 0.8 - 5.0)
+		s["usurpazione"] = 2.0 + v
 	if m.perche_no(g, "tempio") == "":
 		s["tempio"] = 6.5 + pesi["velocita"] + (2.0 if m.distanze(g)["prediletto"] <= 2 else 0.0)
 	if m.perche_no(g, "reclutamento") == "":
@@ -353,6 +408,8 @@ func _miglior_marcia(g: int) -> Dictionary:
 			elif m.ctrl(v) == -1 and k < m.popolazione(v, g):
 				continue
 			val -= 0.5 * float(minaccia(g, r)) * (1.0 if lascia > 0 else 0.0)
+			if piano.get(g, {}).get("f_marcia", "") == v:
+				val += 8.0
 			if val > bv:
 				bv = val
 				best = {"da": r, "a": v, "v": val}
@@ -361,7 +418,7 @@ func _miglior_marcia(g: int) -> Dictionary:
 func meta_eroe(g: int, speciale: String) -> String:
 	var m := _m()
 	var pos: String = m.G[g]["pos"]
-	var raggio := Dati.entro(pos, m.attr(g, "velocita")) if pos != "" else Dati.REGIONI.keys()
+	var raggio := m.mete_eroe(g) if pos != "" else Dati.REGIONI.keys()
 	raggio = raggio.filter(func(x): return Dati.REGIONI.has(x))
 	var best := pos
 	var bv := 0.0
@@ -377,7 +434,7 @@ func meta_eroe(g: int, speciale: String) -> String:
 					break
 		# caccia
 		if m.perche_no(g, "caccia") != "già usata in questo giro":
-			for mo in m.mostri_in(r):
+			for mo in m.mostri_a_tiro(r):
 				var gp := g
 				var ok := true
 				if m.MO[mo]["evol"].has("comando3") and m.attr(g, "comando") < 3:
@@ -449,6 +506,7 @@ func _valuta_mossa(g: int, x: Dictionary, budget: int) -> float:
 	if a == "fuori":
 		return 0.0
 	var q := mini(budget, int(x["max"]))
+	var mira: float = 7.0 if piano.get(g, {}).get("f_opliti", "") == a else 0.0
 	var nem := 0
 	for h in m.altri_in(a, g):
 		nem += m.op(a, h) + (m.citta(a) if m.fort(a, h) > 0 else 0)
@@ -467,15 +525,15 @@ func _valuta_mossa(g: int, x: Dictionary, budget: int) -> float:
 		var mia := m.op(a, g) + q + mini(2, m.G[g]["mano"].size()) * 2
 		if m.G[g]["eroe"] == "achille" and m.G[g]["pos"] == a:
 			mia += mini(m.attr(g, "velocita"), m.attr(g, "forza"))
-		if mia <= nem + 1:
+		if mia <= nem + (1 if mira == 0.0 else -1):
 			return 0.0
-		return v + 1.0 - costo
+		return v + 1.0 - costo + mira
 	if m.ctrl(a) >= 0:
-		return v + 2.0 - costo
+		return v + 2.0 - costo + mira
 	var serve := m.popolazione(a, g) - m.op(a, g)
 	if q >= serve:
-		return v - costo - serve * 0.15
-	return 0.4 - costo
+		return v - costo - serve * 0.15 + mira
+	return 0.4 - costo + mira
 
 func mossa_opliti(g: int, d: Dictionary) -> Variant:
 	var m := _m()
@@ -604,7 +662,75 @@ func scelta(g: int, d: Dictionary) -> Variant:
 	var opz: Array = d["opz"]
 	var ks := opz.map(func(o): return str(o["k"]))
 	var cosa: String = d.get("cosa", "")
+	if caso.has(cosa):
+		return ks[m.rng.randi_range(0, ks.size() - 1)]
 	match cosa:
+		"piritoo":
+			var k := 0
+			for x in _mosse_buone(g):
+				k += int(x["max"])
+			return "si" if k >= m.attr(g, "comando") + 2 else "no"
+		"usurpa_musa":
+			return "eroe"
+		"satiro_eroe":
+			# meglio togliere un cacciatore quasi vincente dal suo mostro
+			if not m._puo_attaccare("satiro"):
+				for h in m.n():
+					if h != g and ks.has(str(h)) and (m.G[h]["trofei"].size() >= 2 or not m.mostri_a_tiro(m.G[h]["pos"]).is_empty()):
+						return str(h)
+			return "satiro"
+		"rotta_ceto":
+			var best = ks[0]
+			var bv := -99.0
+			for i in d["rotte"].size():
+				var v := 0.0
+				for r in d["rotte"][i]:
+					var c := m.ctrl(r)
+					v += -1.0 if c == g else (1.0 if c >= 0 else 0.0)
+					if m.G[g]["pos"] != "" and Dati.distanza(r, m.G[g]["pos"]) <= m.attr(g, "velocita"):
+						v += 2.0 * stima_caccia(g, "ceto")
+				if v > bv:
+					bv = v
+					best = str(i)
+			return best
+		"riposiziona":
+			for o in opz:
+				if o["k"] != "no":
+					var da: String = m.X["porte"][int(o["k"].get_slice(">", 0))]["r"]
+					var a: String = m.X["porte"][int(o["k"].get_slice(">", 1))]["r"]
+					if a == m.G[g]["pos"] and da != a:
+						return o["k"]
+			return "no"
+		"aiuto_atlante", "carta_atlante":
+			var best := "no" if ks.has("no") else str(ks[0])
+			var bv := 2.2 if ks.has("no") else -99.0
+			for o in opz:
+				if o["k"] == "no":
+					continue
+				var c: String = m.X["atl_carte"][int(o["k"])]["c"] if cosa == "aiuto_atlante" else str(o["k"])
+				if _pregio(c) > bv:
+					bv = _pregio(c)
+					best = o["k"]
+			return best
+		"zeus_attivo":
+			return "immune" if ks.has("immune") and m.G[g]["mano"].size() >= m.limite_mano(g) else "carte"
+		"atena_attiva":
+			return "potenzia" if m.G[g].get("pot", []).size() < 2 or m.riserva(g) < 2 else "recluta"
+		"ermes_attivo":
+			if ks.has("atena") and m.G[g].get("pot", []).is_empty():
+				return "atena"
+			var t := _miglior_marcia(g)
+			if not t.is_empty() and float(t["v"]) >= 5.0:
+				return "esercito"
+			if ks.has("atlante") and (m.infortuni(g) >= 1 or int(m.G[g].get("mele", 0)) == 0):
+				return "atlante"
+			if ks.has("ade") and not m.X.has("porte") and m.rng.randf() < 0.2:
+				return "ade"
+			return "zeus" if ks.has("zeus") else "esercito"
+		"apri_porta":
+			return "art" if ks.has("art") else ks[0]
+		"musa":
+			return _migliore(ks.filter(func(k): return k != "no"), "no" if ks.has("no") else "", str(m.G[g].get("musa", {}).get("id", "")))
 		"eroe":
 			var pref := ["achille", "eracle", "elena", "perseo"]
 			if m.rw():
@@ -701,6 +827,9 @@ func scelta(g: int, d: Dictionary) -> Variant:
 			return best
 		"artefatto":
 			var pref := ["ambrosia", "cornucopia", "egida", "tromba_fama", "occhio_graie", "freccia_apollo", "harpe", "caduceo", "filo_arianna", "vaso_pandora"]
+			carica_valori()
+			if not valori_carte.is_empty():
+				return _migliore(ks)
 			for a in pref:
 				if ks.has(a):
 					return a
@@ -817,7 +946,12 @@ func scelta(g: int, d: Dictionary) -> Variant:
 		"mela_opliti", "mela_infortunio":
 			return "si"
 		"musa_muovi":
-			return "no"
+			if ks.has("erato"):
+				return "erato"
+			# la Musa segue le regioni dove il suo potere serve: vicino al proprio eroe
+			var mu: Dictionary = m.G[g]["musa"]
+			var pe: String = m.G[g]["pos"]
+			return "muovi" if pe != "" and Dati.terra(mu["reg"]) != Dati.terra(pe) else "no"
 		"talos":
 			var r: String = m.MO["talos"]["reg"]
 			var nemici := false
@@ -839,7 +973,31 @@ func scelta(g: int, d: Dictionary) -> Variant:
 			return k
 	return ks[0]
 
+static func carica_valori() -> void:
+	if not valori_carte.is_empty():
+		return
+	var f := FileAccess.open("res://assets/dati/ia_carte.json", FileAccess.READ)
+	if f:
+		var x = JSON.parse_string(f.get_as_text())
+		if x is Dictionary:
+			valori_carte = x
+
+## la carta che nelle partite di prova ha fatto vincere di più; «tieni» se quella che ho già vale altrettanto
+func _migliore(ks: Array, tieni := "", ho := "") -> String:
+	carica_valori()
+	var best := tieni if tieni != "" else str(ks[0])
+	var bv: float = float(valori_carte.get(ho, 0.0)) if tieni != "" else -99.0
+	for k in ks:
+		var v := float(valori_carte.get(k, 0.0))
+		if v > bv:
+			bv = v
+			best = k
+	return best
+
 func _scegli_benedizione(g: int, ks: Array) -> String:
+	carica_valori()
+	if not valori_carte.is_empty():
+		return _migliore(ks)
 	var pref := ["armeria", "cunning", "tattico", "presenza_eroica", "difesa_salda", "forza_divina", "schivata", "sostegno_b", "mobilitazione",
 		"punto_debole", "caccia_ispirata", "dono_atena", "tempio_ermes", "marcia_forzata", "morale", "manovra_restrittiva", "addestramento",
 		"gloria_zeus", "volontari", "imboscata", "retroguardia", "forza_risposta", "bluff", "piano", "niente_logoramento", "sempre_pronti",
@@ -899,6 +1057,28 @@ func regione(g: int, d: Dictionary) -> Variant:
 					v = 10.0 if r == P["eroe"] else -Dati.distanza(r, P["eroe"])
 				else:
 					v = -Dati.distanza(r, meta_eroe(g, ""))
+			"usurpa":
+				v = valore_regione(g, r) + m.altri_in(r, g).size()
+			"crono":
+				var pe: String = m.G[g]["pos"]
+				v = (-Dati.distanza(r, pe) if pe != "" else 0) - (3.0 if m.ctrl(r) == g else 0.0)
+			"musa":
+				var pe: String = m.G[g]["pos"]
+				v = -Dati.distanza(r, pe) if pe != "" else 0.0
+			"satiro":
+				# il mio eroe verso i mostri, quelli degli altri lontano
+				v = float(m.mostri_a_tiro(r).size()) * (1.0 if int(d.get("bersaglio", -1)) == g else -1.0) + m.rng.randf() * 0.1
+			"uccidi":
+				var mio := m.op(r, g)
+				v = -3.0 * mio
+				for h in m.altri_in(r, g):
+					v += 1.0 + (2.0 if m.op(r, h) == 1 and m.ctrl(r) == h else 0.0)
+			"porta":
+				# dove il mio eroe può andare a risvegliarli, meglio se la regione è mia o vale
+				var pe: String = m.G[g]["pos"]
+				v = valore_regione(g, r) * 0.3 - (Dati.distanza(r, pe) if pe != "" else 2) * 1.0 + (1.5 if m.ctrl(r) == g else 0.0)
+			"porto", "apri_inferi":
+				v = 3.0 if m.ctrl(r) == g else (-1.0 if m.ctrl(r) >= 0 else 0.0)
 			"ritirata":
 				v = (2.0 if m.ctrl(r) == g else 0.0) - minaccia(g, r) * 0.5 + m.op(r, g)
 			"recluta":

@@ -253,12 +253,13 @@ Gli artefatti si usano quando vuoi.
 L'[b]Oracolo di Delfi[/b] dà il premio scritto sulla carta Tempio (tocca la carta per leggerlo).
 Alcune benedizioni della scatola base escono dal gioco (Armeria, Sostegno, Volontari, ...).
 
-[b]Carte nuove[/b]: Offerte agli dei (sacerdote se vinci dove c'è un santuario o un tempio), Attacco improvviso (vale 7 se è la prima carta della battaglia), Carica finale (se attacchi, la battaglia finisce subito), Ritirata tattica (ti ritiri senza perdite). Nuovi artefatti: Calice d'oro di Elio, Bastone di Tiresia e quelli dei mostri nuovi. Nuove imprese: Salvare Persefone, Le Graie, Il rapimento di Briseide, Il salvataggio di Andromeda, Ridare il potere a Tindaro."""},
+[b]Carte nuove[/b]: Offerte agli dei (sacerdote se vinci dove c'è un santuario o un tempio), Attacco improvviso (vale 7 se è la prima carta della battaglia), Carica finale (se attacchi, la battaglia finisce subito), Ritirata tattica (ti ritiri senza perdite). Nuovi artefatti: Calice d'oro di Elio, Bastone di Tiresia e quelli dei mostri nuovi. Nuove imprese: Salvare Persefone, Le Graie, Il rapimento di Briseide, Il salvataggio di Andromeda, Ridare il potere a Tindaro, Le nozze di Piritoo (si comincia con almeno un mostro ucciso; il premio, scartato durante un Movimento degli Opliti, li fa muovere tutti)."""},
 		{"t": "Reworked: porti e nuovi dei", "img": "carte/tridente", "c": """[b]Porti[/b] (opzione «Porti»; con 5-6 giocatori ci sono sempre)
 Ci sono porti in Calcidica, Acarnania, Beozia, Messenia e Creta (più Atlantide Nord con 5 giocatori e Lesbo con 6); sulla mappa li riconosci dall'ancora.
 - Un [b]eroe[/b] in una regione con un porto può andare in qualsiasi altro porto come se fosse confinante (conta un passo).
 - Gli [b]opliti[/b] usano i porti solo con la [b]Marcia[/b]: da un porto verso qualsiasi altro porto.
-- Entrano in gioco la [b]Sirena[/b] (si muove solo fra porti) e [b]Ceto[/b] (in questa versione digitale sta anch'esso nelle regioni con un porto).
+- Entrano in gioco la [b]Sirena[/b] (si muove solo fra porti) e [b]Ceto[/b].
+- [b]Ceto[/b] sta su una [b]rotta marittima[/b], non in una regione: finché è lì eroi e opliti non possono usare quella rotta. Quando si attiva uccide 1 oplita in 3 regioni diverse con un porto (tutti i porti occupati, se sono meno) e poi va su un'altra rotta. Lo caccia un eroe che si trova a uno dei due capi della sua rotta.
 
 [b]Nuovi dei in modalità semplice[/b] (un'opzione per ognuno)
 - [b]Poseidone[/b] al posto di Atena, in Attica: +1 al Comando; ai livelli 2-5 recluti 2, 3, 4, 4 opliti in una tua regione con un porto.
@@ -297,7 +298,7 @@ Le condizioni di vittoria restano quelle del Reworked: 2 Terre, 5 templi, 3 most
 [b]Zeus, Atena, Ermes[/b] (al loro posto in Tessaglia, Attica e Acarnania vanno Ade, Poseidone e Apollo semplici): l'attributo non sale per sempre, ma aumenta di 1 per ogni tuo sacerdote sul monumento (al massimo 5) finché restano lì. Poi:
 - Zeus: peschi fino a 3 carte, oppure ignori la calamità in corso (vaso di Pandora) finché il sacerdote resta.
 - Atena: recluti fino a 3 opliti in una tua regione, oppure potenzi l'esercito.
-- Ermes: muovi un esercito fino a 3 regioni, oppure chiedi il favore di un dio assente: il Fulmine di Zeus, un potenziamento di Atena (uno solo), un porto di Poseidone (2 la prima volta), 2 oricalco di Efesto, 2 mele d'oro di Atlante.
+- Ermes: muovi un esercito fino a 3 regioni, oppure chiedi il favore di un dio assente: il Fulmine di Zeus, un potenziamento di Atena (uno solo), un porto di Poseidone (2 la prima volta), 2 oricalco di Efesto, 2 mele d'oro di Atlante, una Porta degli Inferi di Ade (2 la prima volta), dopo la quale agiscono i mostri: con un sacerdote su Ermes il tuo eroe passa da una Porta aperta all'altra.
 
 [b]Poseidone[/b] (porti sempre in gioco): la tua [b]flotta[/b] è il numero di porti che controlli (al massimo 5). Pregando recluti tanti opliti quanta è la flotta in un tuo porto; nelle battaglie in un porto la flotta si aggiunge alla Forza dell'Esercito (non più dei tuoi opliti lì).
 
@@ -307,11 +308,19 @@ Le condizioni di vittoria restano quelle del Reworked: 2 Terre, 5 templi, 3 most
 		{"t": "Reworked: dei in modalità attiva (2)", "img": "mappa_piccola", "c": """[b]Ade[/b]: ogni giocatore comincia con 5 opliti negli [b]Inferi[/b]; c'è una [b]Porta degli Inferi[/b] (anello viola) nella regione di partenza di ogni eroe, più una in Messenia (in Epiro con 2 giocatori). Ogni oplita ucciso va negli Inferi invece che nella riserva.
 - La tua [b]Risurrezione[/b] vale le Porte aperte che controlli più i tuoi sacerdoti su Ade. Fra il movimento dell'eroe e quello degli opliti richiami altrettanti opliti dagli Inferi sulle Porte (al massimo 4 per Porta; su una Porta sigillata solo se la controlli). Lì sono al sicuro.
 - Se il tuo eroe è su una Porta, i tuoi opliti che ci sono si [b]risvegliano[/b] nella regione (anche combattendo), quelli nemici tornano nelle riserve.
-- Al posto del movimento dell'eroe puoi [b]sigillare[/b] la Porta dove si trova (sacrifichi un sacerdote: arriva un Guerriero di Ade) o [b]riaprirla[/b] (usando un artefatto dei mostri, oppure scartando 2 carte e subendo un infortunio).
+- Al posto del movimento dell'eroe puoi [b]sigillare[/b] la Porta dove si trova (sacrifichi un sacerdote: arriva un Guerriero di Ade) o [b]riaprirla[/b] (usando un artefatto dei mostri, oppure scartando 2 carte e subendo un infortunio). Dopo averla riaperta puoi spostare i tuoi opliti da una Porta all'altra.
 - I mostri vicini a una Porta aperta possono passare a qualsiasi altra Porta aperta senza mostri.
 
 [b]Atlante[/b] (porti sempre in gioco): nel giardino delle Esperidi ci sono 3 [b]mele d'oro[/b] più 2 per giocatore. Prima del movimento degli opliti puoi mandare al monumento 1 oplita da ogni tuo porto e dalla Messenia (6 posti): una mela per ognuno. Le mele si usano quando vuoi: salvano fino a 2 tuoi opliti, oppure evitano o guariscono un infortunio. Al Costruisci Monumento chi ha più opliti su Atlante prende il [b]bonus di Atlante[/b] (+1 a un attributo finché lo tiene) e gli opliti tornano nelle riserve.
-Quando le mele finiscono, Atlante cede: ogni Costruisci Monumento i porti, in ordine, possono mandargli un oplita e il [b]sovraccarico[/b] (da 15) scende di 3 più 2 per ogni posto vuoto. A 0 il cielo crolla: vince chi ha il bonus di Atlante; se non ce l'ha nessuno, perdono tutti. (In questa versione non ci sono gli eroi in aiuto ad Atlante con le carte accanto al monumento.)"""},
+Quando le mele finiscono, Atlante cede: ogni Costruisci Monumento i porti, in ordine, possono mandargli un oplita e il [b]sovraccarico[/b] (da 15) scende di 3 più 2 per ogni posto vuoto. A 0 il cielo crolla: vince chi ha il bonus di Atlante; se non ce l'ha nessuno, perdono tutti.
+[b]Eroi in aiuto[/b]: quando Atlante cede si scoprono accanto a lui 2 carte combattimento (3 con 5 o più giocatori), e il sovraccarico scende anche del valore di quelle non coperte. Al posto del movimento, un eroe che può passare per la Messenia ne copre una, se la sua Forza è almeno pari al valore: resta lì fino al Costruisci Monumento, poi prende la carta e torna in Messenia. Compare anche l'impresa «Aiuto ad Atlante»: finché nessuno la compie, gli ultimi 3 spazi del sovraccarico si saltano."""},
+		{"t": "Reworked: tutti gli dei (All-in)", "img": "mappa_6", "c": """Opzione «Tutti gli dei insieme (All-in)»: si gioca sulla mappa completa, con Atlantide e la Troade, e con tutti i moduli accesi (Crono, Chirone, porti, oricalco, potenziamenti, Opportunità, Pandora, Sparta, mazzo unico delle benedizioni). È pensata per 6 giocatori.
+
+[b]Gli dei[/b]: Zeus, Atena ed Ermes si costruiscono come sempre. Gli altri sono già completi, in modalità attiva: [b]Ade[/b] in Messenia, [b]Efesto[/b] a Creta, [b]Poseidone[/b] ad Atlantide Nord, [b]Apollo[/b] in Misia, [b]Atlante[/b] fuori dal tabellone.
+
+[b]Atlante[/b] qui dà soltanto mele d'oro, senza bonus e senza crollo del cielo: al Costruisci Monumento chi ha più sacerdoti da lui prende una mela in più (a parità nessuno). Finite le mele, lascia il gioco.
+
+[b]In 2 o 3 giocatori[/b] ognuno comanda il doppio delle forze: 30 opliti e 8 sacerdoti (qui con un colore solo, invece dei due della scatola). Per vincere servono [b]4 Terre[/b], [b]7 templi[/b] oppure abbattere [b]Crono[/b]; il Cercatore di Gloria e il Re dei Re restano uguali."""},
 		{"t": "La versione digitale", "c": """[b]Come si gioca qui[/b]
 - A destra il pannello della decisione in corso e, sopra, il Consigliere. In basso la tua mano: le carte sono i comandi (toccale per giocarle in battaglia e in caccia, o per sceglierle). A sinistra i giocatori: tocca un riquadro per vedere plancia, artefatti e benedizioni.
 - Sulla mappa: tocca le regioni evidenziate. Trascina per spostare la vista, pizzica per lo zoom, ruota con due dita (o con il tasto destro del mouse). Il pulsante 3D mostra il tabellone in tre dimensioni.
@@ -323,5 +332,6 @@ Quando le mele finiscono, Atlante cede: ogni Costruisci Monumento i porti, in or
 - Le Stalle di Augia: i gradini 2 e 3 costano 2 infortuni.
 - Re dei Re con la regione neutrale: vince chi ha completato il monumento.
 - Uccisioni dei mostri con opliti di più giocatori: sceglie chi ha costruito il monumento.
-- Le espansioni presenti nel modulo (Troia, Atlantide, altri dei e mostri) non sono incluse."""},
+- Le espansioni (Atlantide, la Troade, altri dei e mostri) si giocano con il Reworked, dalle Regole opzionali.
+- Il computer [b]esperto[/b] prova molti turni possibili su copie della partita prima di muovere, senza guardare le carte coperte; quello [b]facile[/b] segue regole più semplici. Si sceglie in Nuova partita."""},
 	]

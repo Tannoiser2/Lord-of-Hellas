@@ -13,7 +13,7 @@ var radice: Node3D
 var centro := Vector3(-2.2, 0, 0.7)
 var dist := 13.0
 var yaw := 0.0
-var pitch := 0.95
+var pitch := 0.82
 var tocco := ToccoMappa.new()   # gesti con le dita (uguale in tutti i giochi)
 var premuto := Vector2.ZERO
 var trascinato := false
@@ -132,40 +132,8 @@ func _mat_col(c: Color, trasp := false) -> StandardMaterial3D:
 	return mat[k]
 
 ## una sagoma in piedi, ferma (guarda verso sud, il lato da cui si gioca), con una base colorata
-func _sagoma(img: String, alt: float, base_col: Color, region := Rect2()) -> Node3D:
-	var n := Node3D.new()
-	var tx := _tex(img)
-	var w := alt * 0.6
-	if tx:
-		w = alt * float(tx.get_width()) / tx.get_height()
-		if region.size.x > 0:
-			w = alt * region.size.x / region.size.y
-	var q := MeshInstance3D.new()
-	var qm := QuadMesh.new()
-	qm.size = Vector2(w, alt)
-	q.mesh = qm
-	if region.size.x > 0 and tx:
-		var m := _mat_sagoma(img).duplicate()
-		var at := AtlasTexture.new()
-		at.atlas = tx
-		at.region = region
-		m.albedo_texture = at
-		q.material_override = m
-	else:
-		q.material_override = _mat_sagoma(img)
-	q.position = Vector3(0, alt / 2.0 + 0.02, 0)
-	q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-	n.add_child(q)
-	var b := MeshInstance3D.new()
-	var cy := CylinderMesh.new()
-	cy.top_radius = maxf(0.06, w * 0.32)
-	cy.bottom_radius = cy.top_radius * 1.05
-	cy.height = 0.03
-	b.mesh = cy
-	b.material_override = _mat_col(base_col)
-	b.position.y = 0.015
-	n.add_child(b)
-	return n
+func _sagoma(img: String, alt: float, base_col: Color, tinta := Color(0, 0, 0, 0)) -> Node3D:
+	return Miniatura.crea(img, _tex(img), _mat_sagoma(img), alt, _mat_col(base_col), tinta)
 
 func _etichetta(testo: String, dim: int, col := Color.WHITE) -> Label3D:
 	var l := Label3D.new()
@@ -233,9 +201,9 @@ func _crea(p: Dictionary) -> Node3D:
 			n.add_child(a)
 			return n
 		"opl":
-			var n := _sagoma(p["img"], 0.36, p["col"])
-			var l := _etichetta(str(p["n"]), 64)
-			l.position = Vector3(0.15, 0.36, 0.02)
+			var n := _sagoma(p["img"], 0.36, p["col"], p["col"])
+			var l := _etichetta(str(p["n"]), 120)
+			l.position = Vector3(0.16, 0.4, 0.05)
 			n.add_child(l)
 			if int(p["fort"]) > 0:
 				var f := MeshInstance3D.new()
@@ -305,12 +273,12 @@ func _crea(p: Dictionary) -> Node3D:
 		"eroe":
 			return _sagoma(p["img"], 0.7, p["col"])
 		"mostro":
-			var n := _sagoma(p["img"], 0.9, Color(0.35, 0.1, 0.4))
+			var n := _sagoma(p["img"], 1.0, Color(0.3, 0.16, 0.36))
 			if M and M.MO.has(p["m"]):
 				var tot: int = M.MO[p["m"]]["ferite"].size()
 				var sc := M.ferite_scoperte(p["m"]).size()
-				var l := _etichetta("%d/%d" % [tot - sc, tot], 48, Color(1, 0.6, 0.6))
-				l.position = Vector3(0, 0.08, 0.2)
+				var l := _etichetta("%d/%d" % [tot - sc, tot], 90, Color(1, 0.75, 0.7))
+				l.position = Vector3(0, 0.14, 0.42)
 				n.add_child(l)
 			return n
 		"impresa":
@@ -339,15 +307,28 @@ func _crea(p: Dictionary) -> Node3D:
 			var liv: int = p["liv"]
 			var colm := Color(Dati.MONUMENTI[p["m"]]["colore"])
 			var n := Node3D.new()
-			for i in 5:
-				var b := MeshInstance3D.new()
-				var bx := BoxMesh.new()
-				var lato := 0.42 - i * 0.05
-				bx.size = Vector3(lato, 0.11, lato)
-				b.mesh = bx
-				b.material_override = _mat_col(colm.lightened(0.1) if i < liv else Color(0.45, 0.45, 0.47), i >= liv)
-				b.position.y = 0.055 + i * 0.115
-				n.add_child(b)
+			var fase := "monumenti/%s_%d" % [p["m"], clampi(liv, 1, 5)]
+			var stat: Node3D = Miniatura.statua(fase, _tex(fase), 1.25, colm) if ResourceLoader.exists("res://assets/img/%s.webp" % fase) else null
+			var bs := MeshInstance3D.new()
+			var bz := BoxMesh.new()
+			bz.size = Vector3(0.8, 0.05, 0.36) if stat else Vector3(0.42, 0.05, 0.42)
+			bs.mesh = bz
+			bs.material_override = _mat_col(colm.darkened(0.15))
+			bs.position.y = 0.025
+			n.add_child(bs)
+			if stat:
+				stat.position.y = 0.045
+				n.add_child(stat)
+			else:
+				for i in liv:
+					var b := MeshInstance3D.new()
+					var bx := BoxMesh.new()
+					var lato := 0.42 - i * 0.05
+					bx.size = Vector3(lato, 0.11, lato)
+					b.mesh = bx
+					b.material_override = _mat_col(colm.lightened(0.1))
+					b.position.y = 0.105 + i * 0.115
+					n.add_child(b)
 			var l := _etichetta("Livello %d" % liv, 52, Color(1, 0.88, 0.5))
 			l.position = Vector3(0, 0.06, 0.32)
 			n.add_child(l)
@@ -386,6 +367,8 @@ func _anello(r: String, c: Color, raggio: float) -> MeshInstance3D:
 	return a
 
 func lampo(r: String, tipo: String) -> void:
+	if not Dati.REGIONI.has(r):
+		return
 	if not Dati.REGIONI.has(r):
 		return
 	var col: Color = {"battaglia": Color(1, 0.3, 0.2), "morte": Color(0.9, 0.1, 0.1), "mostro": Color(0.9, 0.3, 1.0),

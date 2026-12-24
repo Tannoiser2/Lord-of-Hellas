@@ -4,6 +4,14 @@ extends RefCounted
 
 const BOX_MONUMENTI := {"zeus": Vector2(675, 425), "atena": Vector2(957, 968), "ermes": Vector2(118, 880)}
 
+static func _pos_attivo(mo: String) -> Vector2:
+	match str(Dati.MONUMENTI[mo]["regione"]):
+		"messenia":
+			return Vector2(322, 1500)
+		"":
+			return Vector2(80, 1540)
+	return Dati.pos(Dati.MONUMENTI[mo]["regione"]) + Vector2(80, 52)
+
 ## l'elenco dei pezzi da disegnare: {k (chiave unica), tipo, img, p, s (scala), col, n, r}
 static func elenco(m: Motore) -> Array:
 	var l := []
@@ -39,6 +47,11 @@ static func elenco(m: Motore) -> Array:
 		var r: String = m.MO[mo]["reg"]
 		if r == "":
 			continue
+		var rotta: Array = m.MO[mo].get("rotta", [])
+		if not rotta.is_empty():
+			# Ceto nuota a metà della rotta marittima
+			l.append({"k": "mostro_" + mo, "tipo": "mostro", "img": "mostri/" + mo, "p": (Dati.pos(rotta[0]) + Dati.pos(rotta[1])) / 2.0, "r": r, "m": mo})
+			continue
 		var j := m.mostri_in(r).find(mo)
 		l.append({"k": "mostro_" + mo, "tipo": "mostro", "img": "mostri/" + mo, "p": Dati.pos(r) + Vector2(46 + j * 30, -40), "r": r, "m": mo})
 	for q in m.slot_imprese:
@@ -63,6 +76,6 @@ static func elenco(m: Motore) -> Array:
 		if Dati.REGIONI.has(r):
 			l.append({"k": "porto_" + r, "tipo": "porto", "p": Dati.pos(r) + Vector2(-58, 34), "r": r})
 	for mo in m.MON:
-		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": Vector2(322, 1500) if Dati.MONUMENTI[mo].get("attivo", false) else BOX_MONUMENTI.get(mo, BOX_MONUMENTI.get(str(Dati.MONUMENTI[mo].get("sostituisce", "zeus")), Vector2(675, 425))), "liv": int(m.MON[mo]["liv"]),
+		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": _pos_attivo(mo) if Dati.MONUMENTI[mo].get("attivo", false) else BOX_MONUMENTI.get(mo, BOX_MONUMENTI.get(str(Dati.MONUMENTI[mo].get("sostituisce", "zeus")), Vector2(675, 425))), "liv": int(m.MON[mo]["liv"]),
 			"sac": m.MON[mo]["sac"].map(func(x): return Dati.COLORI[m.G[int(x)]["colore"]]), "m": mo})
 	return l

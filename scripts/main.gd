@@ -52,6 +52,7 @@ const OPZIONI := [
 	["sparta", "Carta di Sparta", "Una delle 3 carte di Sparta, a caso, dà un potere a chi ha un oplita fortificato a Sparta (Laconia).", true],
 	["kronos", "Caccia a Crono", "Con 3 trofei non si vince più: quando qualcuno ne ha 2, Crono si risveglia con 4 carte Catena (5 con 4 o più giocatori). Si caccia solo con 2 trofei; vince chi gli infligge più ferite. Le catene spezzate danno un potere da usare.", true],
 	["chirone", "Chirone", "Aggiunge Chirone fra i mostri di livello II: quando compare porta le carte Addestramento, imprese che si iniziano nella sua regione mostrando le carte giuste e che danno carte combattimento speciali.", true],
+	["all_in", "Tutti gli dei insieme (All-in)", "La partita più grande, ideale in 6: mappa completa con Atlantide e la Troade, tutti i moduli attivi, Zeus, Atena ed Ermes ai loro posti e, già completi, Ade in Messenia, Efesto a Creta, Poseidone ad Atlantide Nord, Apollo in Misia e Atlante con le sue mele. In 2 o 3 giocatori ognuno ha il doppio di opliti e sacerdoti e servono 4 Terre, 7 templi o la caduta di Crono.", true],
 	["variante_benedizioni", "Variante della Scelta di Benedizioni", "Un unico mazzo di benedizioni: nella Scelta ognuno pesca 2 carte più una per ogni tempio che ha costruito, ne tiene una e rimette le altre in fondo.", true],
 ]
 
@@ -63,6 +64,7 @@ var diario: Array = []
 var mostra_diario := false
 var dettaglio := -1               # giocatore aperto nel pannello di dettaglio
 var zoom_carta := ""
+var mostra_dei := false        # pannello con tutti i monumenti e i loro poteri
 var mostro_dett := ""          # mostro aperto nella scheda (plancia, ferite, evoluzioni)
 var scene_coda: Array = []        # carte da mostrare in grande
 var scena_ora := {}
@@ -480,11 +482,16 @@ func _nuova(w: float, h: float) -> void:
 			umani += 1
 		if posti_conf[i]["tipo"] == "online":
 			online += 1
-	_btn(radice, "Indietro", 22, x, h - 92, 200, 62, func():
+	_btn(radice, "Indietro", 22, x, h - 92, cw * 0.22, 62, func():
 		schermo = "menu"
 		sporco = true)
+	var esp: bool = regole_opz.get("ia", "esperta") == "esperta"
+	_btn(radice, "Computer: esperto" if esp else "Computer: facile", 20, x + cw * 0.24, h - 92, cw * 0.28, 62, func():
+		regole_opz["ia"] = "facile" if esp else "esperta"
+		_salva_opzioni()
+		sporco = true, true, PIETRA2, font_m)
 	var testo := "INIZIA" if online == 0 else "APRI LA STANZA ONLINE"
-	_btn(radice, testo, 28, x + cw - 380, h - 92, 380, 62, func():
+	_btn(radice, testo, 28 if cw > 700 else 22, x + cw * 0.54, h - 92, cw * 0.46, 62, func():
 		if online > 0:
 			_apri_sala()
 		else:
@@ -548,6 +555,13 @@ func _regole_partita() -> Dictionary:
 	for o in OPZIONI:
 		if o[0] != "attivo" and regole_opz.get(o[0], false):
 			r[o[0]] = true
+	if r.get("all_in", false):
+		# l'All-in vuole tutto: i moduli si accendono, i sostituti dei monumenti no
+		for k in ["porti", "oricalco", "potenziamenti", "opportunita", "pandora", "sparta", "kronos", "chirone", "variante_benedizioni"]:
+			r[k] = true
+		for k in ["dio_poseidone", "dio_apollo", "dio_ade"]:
+			r.erase(k)
+		return r
 	if str(regole_opz.get("attivo", "")) != "":
 		r["attivo_" + str(regole_opz["attivo"])] = true
 	return r
@@ -588,6 +602,9 @@ func _nuovo_motore() -> void:
 	add_child(motore)
 	ia = IA.new()
 	ia.motore = motore
+	if regole_opz.get("ia", "esperta") == "esperta":
+		ia.simulazioni = 150
+		ia.tempo_ms = 1600
 	motore.domanda.connect(_domanda)
 	motore.registro.connect(_registro)
 	motore.annuncio.connect(_annuncio)
@@ -846,6 +863,8 @@ func _tavolo(w: float, h: float) -> void:
 		_diario(w, h)
 	if mostro_dett != "":
 		_mostro_dettaglio(w, h)
+	if mostra_dei:
+		_dei_dettaglio(w, h)
 	if mostra_moduli:
 		_moduli(w, h)
 	if zoom_carta != "":
@@ -1058,28 +1077,90 @@ func _info(x: float, y: float, w: float, h: float) -> void:
 				sporco = true)
 			k += 1
 		my += 22 + sh + 6
-	var mw := (w - 16) / float(maxi(3, motore.MON.size()))
+	# i monumenti: fino a 4 in una riga con il potere, di più in due righe con solo nome e livello (toccando si legge tutto)
+	var nm: int = motore.MON.size()
+	var due := nm > 4
+	var per_riga: int = ceili(nm / 2.0) if due else maxi(3, nm)
+	var mw := (w - 16) / float(per_riga)
+	var mh := (h - my - 8) / (2.0 if due else 1.0)
 	i = 0
 	for m in motore.MON.keys():
 		var liv := int(motore.MON[m]["liv"])
-		var bx := 8 + i * mw
-		var b := _pan(p, bx, my, mw - 6, h - my - 8, Color(0.13, 0.14, 0.18), Color(Dati.MONUMENTI[m]["colore"]), 2, 8)
+		var bx := 8 + (i % per_riga) * mw
+		var b := _pan(p, bx, my + (i / per_riga) * mh, mw - 6, mh - (4 if due else 0), Color(0.13, 0.14, 0.18), Color(Dati.MONUMENTI[m]["colore"]), 2, 8)
+		b.gui_input.connect(func(e):
+			if _tocco(e):
+				mostra_dei = true
+				sporco = true)
+		var att: bool = Dati.MONUMENTI[m].get("attivo", false)
+		if due:
+			_et(b, Dati.MONUMENTI[m]["n"], 14, CREMA, 0, 1, mw - 6, font_m, true, false)
+			_et(b, "attivo" if att else "%d/5" % liv, 13, GRIGIO, 0, 17, mw - 6, font_b, true, false)
+		else:
+			var tit := "%s %d/5" % [Dati.MONUMENTI[m]["n"], liv] if not att else str(Dati.MONUMENTI[m]["n"])
+			_et(b, tit, 15 if nm <= 3 and str(Dati.MONUMENTI[m]["n"]).length() <= 6 else 12, CREMA, 0, 3, mw - 6, font_m, true, false)
+			var pot: String = Dati.MONUMENTI[m]["poteri"][liv - 1] if liv > 1 else ("Solo +1 all'attributo." if nm <= 3 else "Solo +1")
+			if att and pot.length() > 60:
+				pot = "Attivo: tocca per leggere il potere."
+			var rp := _rtl_adatta(b, "[center]" + pot + "[/center]", 13, 4, 22, mw - 14, mh - 26, GRIGIO, 9)
+			rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		i += 1
+
+## tutti i monumenti con i poteri di ogni livello
+func _dei_dettaglio(w: float, h: float) -> void:
+	var p := _pan(radice, 0, 0, w, h, Color(0.02, 0.03, 0.05, 0.96), Color(0, 0, 0, 0), 0, 0)
+	p.gui_input.connect(func(e):
+		if _tocco(e):
+			mostra_dei = false
+			sporco = true)
+	_titolo(p, "I monumenti", 36, 0, 10, w)
+	var nm: int = motore.MON.size()
+	var col: int = (4 if nm > 4 else nm) if w >= h else (2 if nm > 3 else 1)
+	var righe := ceili(nm / float(col))
+	var cw := (w - 24) / col
+	var ch := (h - 76) / righe
+	var i := 0
+	for m in motore.MON.keys():
+		var liv := int(motore.MON[m]["liv"])
+		var D: Dictionary = Dati.MONUMENTI[m]
+		var b := _pan(p, 12 + (i % col) * cw, 66 + (i / col) * ch, cw - 10, ch - 10, Color(0.1, 0.11, 0.15), Color(D["colore"]), 2, 10)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		var corto: bool = str(Dati.MONUMENTI[m]["n"]).length() <= 6 and motore.MON.size() <= 3
-		var tit := "%s %d/5" % [Dati.MONUMENTI[m]["n"], liv] if not Dati.MONUMENTI[m].get("attivo", false) else "%s attivo" % Dati.MONUMENTI[m]["n"]
-		_et(b, tit, 16 if corto else (13 if motore.MON.size() <= 3 else 11), CREMA, 0, 2 if corto else 4, mw - 6, font_m, true, false)
-		var pot: String = Dati.MONUMENTI[m]["poteri"][liv - 1] if liv > 1 else "Solo +1 all'attributo."
-		var rp := _rtl_adatta(b, "[center]" + pot + "[/center]", 13, 4, 24, mw - 14, h - my - 8 - 28, GRIGIO, 9)
-		rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_et(b, D["n"], 24, ORO2, 0, 6, cw - 10, font_m, true, false)
+		var t := []
+		if m == "atlante" and motore.opzione("all_in"):
+			t.append("Fuori dal tabellone, dà solo mele d'oro: manda opliti dai porti e dalla Messenia; al Costruisci Monumento chi ha più sacerdoti da lui prende una mela in più.")
+		elif D.get("attivo", false):
+			t.append("[b]Attivo, già completo[/b] in %s." % Dati.nome(D["regione"]))
+			t.append(D["poteri"][4])
+		else:
+			t.append("In %s. Ogni preghiera dà +1 %s." % [Dati.nome(D["regione"]), Dati.NOMI_ATTR[D["attr"]]])
+			for l in range(1, 6):
+				var pot: String = D["poteri"][l - 1] if l > 1 else "solo +1 all'attributo"
+				t.append(("[color=#ffe08a]Livello %d (adesso): %s[/color]" if l == liv else "Livello %d: %s") % [l, pot])
+		var conta := {}
+		for g in motore.MON[m]["sac"]:
+			conta[int(g)] = conta.get(int(g), 0) + 1
+		for g in conta:
+			t.append("Sacerdoti di %s: %d" % [motore.chi(g), conta[g]])
+		var rt := _rtl_adatta(b, "\n".join(t), 19, 12, 40, cw - 34, ch - 60, CREMA, 11)
+		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		i += 1
 
 func _consigliere(x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var p := _pan(radice, x, y, w, h, Color(0.06, 0.16, 0.19), AZZURRO.darkened(0.3), 2, 10)
 	_et(p, "Il Consigliere", 17, AZZURRO, 10, 4, w - 20, font_m, false, false)
 	var t := Guida.spiega(motore, d)
-	var sug = ia.decidi(int(d["g"]), d)
-	var st := Guida.descrivi(motore, d, sug)
 	var bb := t
+	if d.get("tipo", "") == "turno" and ia.simulazioni > 0 and not ospite:
+		ia.pensa_consiglio(int(d["g"]), d["id"], func(): sporco = true)
+		if ia.pensa(int(d["g"])):
+			_rtl_adatta(p, bb + "\n[color=#ffe08a]Sto provando le mosse possibili...[/color]", 17, 10, 28, w - 20, h - 34)
+			return
+	var fatte: Dictionary = ia.piano.get(int(d["g"]), {}).get("fatte", {}).duplicate()
+	var sug = ia.decidi(int(d["g"]), d)
+	if ia.piano.has(int(d["g"])):
+		ia.piano[int(d["g"])]["fatte"] = fatte        # è solo un consiglio: non conta come mossa fatta
+	var st := Guida.descrivi(motore, d, sug)
 	if st != "":
 		bb += "\n[color=#ffe08a]Consiglio: %s[/color]" % st
 	var bh := 40.0 if st != "" else 0.0
@@ -1739,6 +1820,8 @@ func _mostro_dettaglio(w: float, h: float) -> void:
 	var tw := w - tx - 20
 	_titolo(p, Dati.MOSTRI[m]["n"], 40, tx, 20, tw)
 	var dove: String = Dati.nome(M["reg"]) if M["reg"] != "" else "non è sulla mappa"
+	if not M.get("rotta", []).is_empty():
+		dove = "rotta marittima " + motore.nome_rotta(M["rotta"])
 	var righe := ["Si trova in: " + dove]
 	var fatte := 0
 	for f in M["ferite"]:
@@ -2395,7 +2478,9 @@ func _prova(cosa: String) -> void:
 			print("PROVA: fine=%s giro=%d vincitore=%d %s" % [motore.fine, motore.giro, motore.vincitore, motore.vittoria])
 		"tavolo", "3d", "battaglia", "caccia":
 			posti_conf[0] = {"nome": "Stefano", "tipo": "umano"}
-			num_giocatori = 4
+			num_giocatori = int(par.get("n", "4"))
+			while posti_conf.size() < num_giocatori:
+				posti_conf.append({"nome": "Avversario %d" % posti_conf.size(), "tipo": "ia"})
 			par["auto"] = "1"
 			_inizia_partita()
 			if cosa == "3d":
@@ -2412,6 +2497,10 @@ func _prova(cosa: String) -> void:
 	if par.has("dettaglio"):
 		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout
 		dettaglio = int(par["dettaglio"])
+		sporco = true
+	if par.has("dei"):
+		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout
+		mostra_dei = true
 		sporco = true
 	if par.has("mostro"):
 		await get_tree().create_timer(float(par.get("dopo", "3")) - 1.0).timeout

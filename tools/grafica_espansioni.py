@@ -129,7 +129,7 @@ def eventi():
 EVOL_IMG = {'m_satiro1': 0, 'm_satiro2': 1, 'm_aracne1': 2, 'm_aracne2': 3, 'm_tifone1': 30, 'm_pitone1': 31, 'm_pitone2': 32,
             'm_tifone2': 33, 'm_chirone1': 34, 'm_chirone2': 35}
 EVOL_DECK = {'m_ceto1': 3, 'm_sirena1': 5, 'm_ceto2': 4, 'm_sirena2': 6}
-IMPRESE_IMG = {'persefone': SB + 'Events/Events_Deck/04_.png', 'graie': SB + 'Events/Events_Deck/05_.png',
+IMPRESE_IMG = {'piritoo': SB + 'Events/Events_Deck/06_.png', 'persefone': SB + 'Events/Events_Deck/04_.png', 'graie': SB + 'Events/Events_Deck/05_.png',
                'briseide': SB + 'Events/Deck/00_.png', 'andromeda': SB + 'Events/Deck/01_.png', 'tindaro': SB + 'Events/Deck/02_.png'}
 
 
@@ -177,6 +177,7 @@ def _gradino(gr):
     l = []
     for k, v in gr.items():
         l.append({'B': '%d Benedizion%s' % (v, 'e' if v == 1 else 'i'), 'S': 'Somma attributi %d' % v, 'G': '%d Glori%s' % (v, 'a' if v == 1 else 'e'),
+                  'M': '%d Mostr%s uccis%s' % (v, 'o' if v == 1 else 'i', 'o' if v == 1 else 'i'),
                   'A': '%d Artefatt%s' % (v, 'o' if v == 1 else 'i'), 'P': '%d Sacerdot%s' % (v, 'e' if v == 1 else 'i'),
                   'sacrifica': 'Sacrifica %d' % v, 'scarta': 'Scarta %d' % v, 'L': 'Comando %d' % v, 'V': 'Velocità %d' % v,
                   'infortuni': '%d Infortun%s' % (v, 'io' if v == 1 else 'i')}.get(k, k))
