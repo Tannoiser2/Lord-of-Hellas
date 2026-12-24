@@ -77,5 +77,6 @@ static func elenco(m: Motore) -> Array:
 			l.append({"k": "porto_" + r, "tipo": "porto", "p": Dati.pos(r) + Vector2(-58, 34), "r": r})
 	for mo in m.MON:
 		l.append({"k": "mon_" + mo, "tipo": "monumento", "img": "monumenti/" + mo, "p": _pos_attivo(mo) if Dati.MONUMENTI[mo].get("attivo", false) else BOX_MONUMENTI.get(mo, BOX_MONUMENTI.get(str(Dati.MONUMENTI[mo].get("sostituisce", "zeus")), Vector2(675, 425))), "liv": int(m.MON[mo]["liv"]),
-			"sac": m.MON[mo]["sac"].map(func(x): return Dati.COLORI[m.G[int(x)]["colore"]]), "m": mo})
+			"sac": m.MON[mo]["sac"].map(func(x): return Dati.COLORI[m.G[int(x)]["colore"]]),
+			"sac_n": m.MON[mo]["sac"].map(func(x): return str(m.G[int(x)]["colore"])), "m": mo})
 	return l

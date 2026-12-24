@@ -159,6 +159,8 @@ static func crea(nome: String, tx: Texture2D, mat_img: Material, alt: float, bas
 	var chi := nome.get_file()
 	if chi.begins_with("oplita"):
 		alt *= {"oplita_giallo": 1.2, "oplita_blu": 1.08}.get(chi, 1.0)      # la lancia supera la testa: il soldato resta alto come gli altri
+	if chi == "sacerdote_marrone" and scolpita(chi) == null:
+		chi = "sacerdote_viola"      # il marrone non ha ancora la sua scultura
 	var ps := scolpita(chi)
 	if ps:
 		if basi.is_empty():

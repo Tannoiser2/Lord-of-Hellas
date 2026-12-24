@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cxs8kfft65e0a"
-path="res://.godot/imported/sacerdote.glb-d4137f8531cb36724b8e76356b6501d6.scn"
+uid="uid://ddhli4xl6usq7"
+path="res://.godot/imported/sacerdote_giallo.glb-61edf6f24c5125e66ef5faeb5e4f5318.scn"
 
 [deps]
 
-source_file="res://assets/modelli/mini/sacerdote.glb"
-dest_files=["res://.godot/imported/sacerdote.glb-d4137f8531cb36724b8e76356b6501d6.scn"]
+source_file="res://assets/modelli/mini/sacerdote_giallo.glb"
+dest_files=["res://.godot/imported/sacerdote_giallo.glb-61edf6f24c5125e66ef5faeb5e4f5318.scn"]
 
 [params]
 

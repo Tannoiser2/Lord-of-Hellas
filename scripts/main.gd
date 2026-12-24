@@ -2647,6 +2647,10 @@ func _prova(cosa: String) -> void:
 		for z in motore.MON:
 			if dm == "tutti" or z == dm:
 				motore.MON[z]["liv"] = int(par.get("livello", "5"))
+				if par.has("sacerdoti"):
+					while motore.G.any(func(x): return not Dati.COLORI.has(x["colore"])):
+						await get_tree().process_frame
+					motore.MON[z]["sac"] = range(mini(5, motore.G.size()))
 		mappa3d.aggiorna(motore)
 	if par.has("attendi"):
 		# aspetta una battaglia, una caccia o la fine prima di scattare

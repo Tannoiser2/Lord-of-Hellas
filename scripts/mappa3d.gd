@@ -340,12 +340,12 @@ func _crea(p: Dictionary) -> Node3D:
 					b.position.y = 0.105 + i * 0.115
 					n.add_child(b)
 			var l := _etichetta("Livello %d" % liv, 52, Color(1, 0.88, 0.5))
-			l.position = Vector3(0, 0.06, 0.6 if scolpito else 0.32)
+			l.position = Vector3(0, 0.06, (0.6 if scolpito else 0.32) + (0.0 if p["sac"].is_empty() else 0.36))      # davanti ai sacerdoti
 			n.add_child(l)
 			var i := 0
 			for c in p["sac"]:
-				var s := _sagoma("pedine/sacerdote", 0.24, c, c)
-				s.position = Vector3(-0.3 + (i % 5) * 0.15, 0.0, (0.68 if scolpito else 0.42) + (i / 5) * 0.16)
+				var s := _sagoma("pedine/sacerdote_" + str(p["sac_n"][i]), 0.29, c, c)      # ogni esercito ha il suo
+				s.position = Vector3(-0.36 + (i % 5) * 0.18, 0.0, (0.68 if scolpito else 0.42) + (i / 5) * 0.16)
 				n.add_child(s)
 				i += 1
 			return n

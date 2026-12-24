@@ -19,7 +19,6 @@
 "odisseo": 0.382,
 "perseo": 0.408,
 "pitone": 0.611,
-"sacerdote": 0.247,
 "satiro": 0.285,
 "sfinge": 0.738,
 "sirena": 0.501,
@@ -30,5 +29,10 @@
 "oplita_marrone": 0.346,
 "oplita_rosso": 0.35,
 "oplita_verde": 0.242,
-"oplita_viola": 0.438
+"oplita_viola": 0.438,
+"sacerdote_blu": 0.238,
+"sacerdote_giallo": 0.257,
+"sacerdote_rosso": 0.242,
+"sacerdote_verde": 0.232,
+"sacerdote_viola": 0.247
 }
