@@ -6,10 +6,10 @@ static func spiega(m: Motore, d: Dictionary) -> String:
 	var g := int(d.get("g", 0))
 	match d.get("tipo", ""):
 		"turno":
-			var s := "Nel tuo turno fai prima le [b]azioni normali[/b] che vuoi (muovere gli opliti fino al tuo Comando, muovere l'eroe fino alla tua Velocità, mandare 1 sacerdote a pregare, usare gli artefatti carichi), poi [b]una sola Azione Speciale[/b], che chiude il turno."
+			var s := "Prima le [b]azioni normali[/b] che vuoi, poi [b]una sola Azione Speciale[/b], che chiude il turno."
 			if m.rw():
-				s = "Reworked: le [b]azioni normali[/b] vanno fatte in quest'ordine, saltando quelle che non ti servono: preghiera, movimento dell'eroe, movimento degli opliti (fino al Comando, ognuno fino alla tua Velocità), Sfida fra eroi; gli artefatti quando vuoi. Poi [b]una sola Azione Speciale[/b]. La vittoria si controlla a fine turno."
-			s += " Ogni azione speciale si può usare una volta per giro: le riprendi solo quando qualcuno costruisce un monumento."
+				s = "Prima le [b]azioni normali[/b], in quest'ordine: preghiera, eroe, opliti, Sfida. Poi [b]una sola Azione Speciale[/b], che chiude il turno."
+			s += " Ogni azione speciale si usa una volta: torna libera quando qualcuno costruisce un monumento."
 			var d2 := m.distanze(g)
 			s += "\nAi tuoi obiettivi mancano: [b]%d[/b] regioni per 2 Terre, [b]%d[/b] templi, [b]%d[/b] mostri." % [d2["signore"], d2["prediletto"], d2["ammazzamostri"]]
 			return s

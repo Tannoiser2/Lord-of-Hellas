@@ -34,8 +34,8 @@ func _adatta() -> void:
 	if size.x <= 0:
 		return
 	# la parte usata del tabellone (senza Troia e Atlantide) occupa x 30..1110, y 180..1560
-	zoom = minf(size.x / 1110.0, size.y / 1400.0)
-	centro = Vector2(575, 870)
+	zoom = maxf(minf(size.x / 1110.0, size.y / 1400.0), minf(size.x / 1570.0, size.y / 1000.0))
+	centro = _dentro(Vector2(575, 870))
 
 func img(nome: String) -> Texture2D:
 	if not tex.has(nome):
@@ -65,9 +65,18 @@ func lampo(r: String, tipo: String) -> void:
 
 func centra_su(r: String) -> void:
 	if Dati.REGIONI.has(r):
-		var dest := Dati.pos(r)
+		var dest := _dentro(Dati.pos(r))
 		var tw := create_tween()
 		tw.tween_property(self, "centro", dest, 0.6).set_trans(Tween.TRANS_SINE)
+
+## il centro più vicino a quello chiesto che non lascia bordi vuoti intorno al tabellone
+func _dentro(p: Vector2) -> Vector2:
+	if absf(angolo) > 0.05 or zoom <= 0.0:
+		return p
+	var m := size / 2.0 / zoom
+	var x := clampf(p.x, 20.0 + m.x, 1590.0 - m.x) if m.x < 785.0 else 805.0
+	var y := clampf(p.y, 30.0 + m.y, 1590.0 - m.y) if m.y < 780.0 else 810.0
+	return Vector2(x, y)
 
 # spazio del tabellone <-> schermo
 func a_schermo(p: Vector2) -> Vector2:

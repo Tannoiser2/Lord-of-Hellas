@@ -218,3 +218,69 @@ static func statua(nome: String, tx: Texture2D, alt: float, col: Color) -> Node3
 	q.set_surface_override_material(0, mat[k])
 	q.scale = Vector3(alt, alt, alt)
 	return q
+
+## il monumento scolpito, fatto dei pezzi già costruiti (mon_<dio>_1..5.glb: combaciano fra loro). null se il dio non ha ancora il modello
+static func monumento(dio: String, liv: int, alt: float, col: Color) -> Node3D:
+	if scolpita("mon_%s_1" % dio) == null:
+		return null
+	var n := Node3D.new()
+	var k := "mon_" + dio
+	if not mat.has(k):
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.6, 0.59, 0.565).lerp(col, 0.06)
+		m.vertex_color_use_as_albedo = true
+		m.roughness = 0.7
+		m.metallic_specular = 0.3
+		mat[k] = m
+	for i in clampi(liv, 1, 5):
+		var q := scolpita("mon_%s_%d" % [dio, i + 1]).instantiate() as Node3D
+		for mi in q.find_children("*", "MeshInstance3D", true, false):
+			mi.material_override = mat[k]
+		q.scale = Vector3(alt, alt, alt)
+		q.name = "pezzo%d" % (i + 1)
+		n.add_child(q)
+	return n
+
+## il pezzo nuovo scende dall'alto e si incastra, con un colpo e un po' di polvere
+static func monta(statua_n: Node3D, liv: int, alt: float) -> void:
+	var q := statua_n.get_node_or_null("pezzo%d" % liv) as Node3D
+	if q == null:
+		return
+	q.position.y = alt * 1.6
+	q.rotation.y = 0.9
+	var tw := q.create_tween()
+	tw.tween_interval(0.35)
+	tw.tween_property(q, "position:y", alt * 0.12, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.parallel().tween_property(q, "rotation:y", 0.0, 1.1).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(q, "position:y", 0.0, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func():
+		var p := CPUParticles3D.new()
+		p.one_shot = true
+		p.explosiveness = 0.95
+		p.amount = 36
+		p.lifetime = 0.9
+		p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+		p.emission_ring_axis = Vector3.UP
+		p.emission_ring_radius = alt * 0.2
+		p.emission_ring_inner_radius = alt * 0.1
+		p.emission_ring_height = 0.02
+		p.direction = Vector3.UP
+		p.spread = 80.0
+		p.initial_velocity_min = 0.2
+		p.initial_velocity_max = 0.6
+		p.gravity = Vector3(0, -0.5, 0)
+		var sf := SphereMesh.new()
+		sf.radius = 0.018
+		sf.height = 0.036
+		sf.radial_segments = 6
+		sf.rings = 3
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.75, 0.7, 0.6)
+		sf.material = m
+		p.mesh = sf
+		p.position.y = alt * [0.05, 0.16, 0.4, 0.5, 0.75][clampi(liv, 1, 5) - 1]
+		statua_n.add_child(p)
+		p.emitting = true)
+	# l'intera statua accusa il colpo
+	tw.tween_property(statua_n, "scale:y", 0.97, 0.06)
+	tw.tween_property(statua_n, "scale:y", 1.0, 0.12)

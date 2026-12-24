@@ -277,7 +277,7 @@ Ogni dio porta il suo artefatto (Tridente, Liuto, Elmo), che va a chi controlla 
 - [b]Troia[/b] ha le mura: chi difende Troia con almeno un oplita ha +2 alla Forza dell'Esercito; chi la controlla ha 1 carta in più nel limite della mano. I mostri non entrano mai a Troia e non la attaccano.
 
 Le condizioni di vittoria restano quelle del Reworked: 2 Terre, 5 templi, 3 mostri, 4 Glorie o il Re dei Re."""},
-		{"t": "Reworked: moduli (1)", "img": "carte/co_cavallo", "c": """Ogni modulo si attiva da solo in [b]Regole opzionali[/b]. Le carte dei moduli in gioco si vedono con il pulsante «Carte dei moduli» sopra le carte scoperte.
+		{"t": "Reworked: moduli (1)", "img": "carte/co_cavallo", "c": """Ogni modulo si attiva da solo in [b]Regole opzionali[/b]. Le carte dei moduli in gioco si vedono con il pulsante «Carte in tavola», in basso a destra.
 
 [b]Oricalco e costrutti[/b]: un segnalino di oricalco (l'esagono rosso-dorato) in ogni città, tranne Sparta e Troia. L'eroe che finisce lì il suo movimento, senza iniziare o finire un'impresa, lo prende. All'inizio del turno puoi spendere oricalco: 1 per ricaricare un artefatto, oppure il costo di uno dei 3 [b]costrutti[/b] scoperti per usarlo subito (poi esce dal gioco). I costrutti scoperti si rimettono a 3 al Costruisci Monumento.
 
@@ -322,7 +322,10 @@ Quando le mele finiscono, Atlante cede: ogni Costruisci Monumento i porti, in or
 
 [b]In 2 o 3 giocatori[/b] ognuno comanda il doppio delle forze: 30 opliti e 8 sacerdoti (qui con un colore solo, invece dei due della scatola). Per vincere servono [b]4 Terre[/b], [b]7 templi[/b] oppure abbattere [b]Crono[/b]; il Cercatore di Gloria e il Re dei Re restano uguali."""},
 		{"t": "La versione digitale", "c": """[b]Come si gioca qui[/b]
-- A destra il pannello della decisione in corso e, sopra, il Consigliere. In basso la tua mano: le carte sono i comandi (toccale per giocarle in battaglia e in caccia, o per sceglierle). A sinistra i giocatori: tocca un riquadro per vedere plancia, artefatti e benedizioni.
+- A destra il pannello della decisione in corso e, sopra, il Consigliere. In basso la tua mano: le carte sono i comandi (toccale per giocarle in battaglia e in caccia, o per sceglierle). A sinistra (in alto, se tieni lo schermo in verticale) i giocatori: tocca un riquadro per vedere plancia, artefatti e benedizioni.
+- Nel riquadro di ogni giocatore: prima riga Comando, Forza e Velocità (in rosso se c'è un infortunio); riga dorata Terre, templi e mostri verso la vittoria; terza riga opliti sulla mappa + riserva, sacerdoti e carte in mano.
+- Sopra la mappa, a sinistra i mostri (le tacche sono le ferite) e a destra gli dei (le tacche sono i livelli del monumento): toccali per leggere tutto. «Carte in tavola» mostra in grande imprese, carta Tempio, carte scoperte e moduli.
+- I colori delle azioni sono quelli del regolamento: blu gli eserciti, rosso la caccia, giallo le regioni.
 - Sulla mappa: tocca le regioni evidenziate. Trascina per spostare la vista, pizzica per lo zoom, ruota con due dita (o con il tasto destro del mouse). Il pulsante 3D mostra il tabellone in tre dimensioni.
 - Partita online: scegli «Online» per un posto e apri la stanza; gli amici entrano con il link o il codice. La partita si salva su Firebase a ogni turno e si può riprendere dal menu.
 

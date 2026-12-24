@@ -147,6 +147,7 @@ func _etichetta(testo: String, dim: int, col := Color.WHITE) -> Label3D:
 	return l
 
 var mat_mappa: StandardMaterial3D
+var liv_visti := {}          # dio -> livello già mostrato: solo i pezzi nuovi scendono dall'alto
 
 func aggiorna(m: Motore) -> void:
 	M = m
@@ -307,8 +308,11 @@ func _crea(p: Dictionary) -> Node3D:
 			var liv: int = p["liv"]
 			var colm := Color(Dati.MONUMENTI[p["m"]]["colore"])
 			var n := Node3D.new()
+			var scolpito := Miniatura.monumento(p["m"], liv, 1.35, colm)
+			var prima: int = liv_visti.get(p["m"], liv)
+			liv_visti[p["m"]] = liv
 			var fase := "monumenti/%s_%d" % [p["m"], clampi(liv, 1, 5)]
-			var stat: Node3D = Miniatura.statua(fase, _tex(fase), 1.25, colm) if ResourceLoader.exists("res://assets/img/%s.webp" % fase) else null
+			var stat: Node3D = scolpito if scolpito else Miniatura.statua(fase, _tex(fase), 1.25, colm) if ResourceLoader.exists("res://assets/img/%s.webp" % fase) else null
 			var bs := MeshInstance3D.new()
 			var bz := BoxMesh.new()
 			bz.size = Vector3(0.8, 0.05, 0.36) if stat else Vector3(0.42, 0.05, 0.42)
@@ -316,7 +320,12 @@ func _crea(p: Dictionary) -> Node3D:
 			bs.material_override = _mat_col(colm.darkened(0.15))
 			bs.position.y = 0.025
 			n.add_child(bs)
-			if stat:
+			if scolpito:
+				bs.visible = false
+				n.add_child(stat)
+				if liv > prima:
+					Miniatura.monta(stat, liv, 1.35)
+			elif stat:
 				stat.position.y = 0.045
 				n.add_child(stat)
 			else:
@@ -330,12 +339,12 @@ func _crea(p: Dictionary) -> Node3D:
 					b.position.y = 0.105 + i * 0.115
 					n.add_child(b)
 			var l := _etichetta("Livello %d" % liv, 52, Color(1, 0.88, 0.5))
-			l.position = Vector3(0, 0.06, 0.32)
+			l.position = Vector3(0, 0.06, 0.6 if scolpito else 0.32)
 			n.add_child(l)
 			var i := 0
 			for c in p["sac"]:
 				var s := _sagoma("pedine/sacerdote", 0.24, c, c)
-				s.position = Vector3(-0.3 + (i % 5) * 0.15, 0.0, 0.42 + (i / 5) * 0.16)
+				s.position = Vector3(-0.3 + (i % 5) * 0.15, 0.0, (0.68 if scolpito else 0.42) + (i / 5) * 0.16)
 				n.add_child(s)
 				i += 1
 			return n
@@ -374,7 +383,10 @@ func lampo(r: String, tipo: String) -> void:
 func centra_su(r: String) -> void:
 	if Dati.REGIONI.has(r):
 		var tw := create_tween()
-		tw.tween_property(self, "centro", px3(Dati.pos(r)), 0.6).set_trans(Tween.TRANS_SINE)
+		var c := px3(Dati.pos(r))
+		if dist > 7.0:
+			c = Vector3(clampf(c.x, -5.0, 5.0), 0, clampf(c.z, -5.0, 3.6))      # non oltre il bordo del tavolo
+		tw.tween_property(self, "centro", c, 0.6).set_trans(Tween.TRANS_SINE)
 
 func _process(d: float) -> void:
 	t += d

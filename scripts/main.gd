@@ -1,8 +1,8 @@
 extends Control
 ## Lords of Hellas: menu, preparazione, tavolo (mappa 2D/3D, plance, carte), partita online, guida e regolamento.
 
-const NOTTE := Color(0.055, 0.065, 0.09)
-const PIETRA := Color(0.11, 0.125, 0.16)
+const NOTTE := Color(0.035, 0.04, 0.055)
+const PIETRA := Color(0.075, 0.085, 0.11)
 const PIETRA2 := Color(0.16, 0.18, 0.23)
 const ORO := Color(0.86, 0.7, 0.36)
 const ORO2 := Color(1.0, 0.86, 0.5)
@@ -12,6 +12,14 @@ const GRIGIO := Color(0.6, 0.62, 0.66)
 const ROSSO := Color(0.72, 0.2, 0.16)
 const VERDE := Color(0.33, 0.62, 0.3)
 
+const ACCIAIO := Color(0.55, 0.64, 0.74)
+const BIANCO := Color(0.96, 0.95, 0.92)
+
+var font_c: Font                  # Bebas Neue, il carattere delle plance e delle carte
+var eroe_sfondo := ""
+var opz_vista := "reworked"       # regola opzionale aperta nella scheda
+var re_bb: RegEx
+var consiglio_ora = null          # la risposta suggerita dal Consigliere, per accendere la tessera giusta
 var font_t: Font
 var font_b: Font
 var font_m: Font
@@ -98,6 +106,7 @@ const SEGNALI_EV := ["annuncio", "opliti_mossi", "eroe_mosso", "mostro_mosso", "
 func _ready() -> void:
 	Dati.carica()
 	font_t = load("res://assets/font/CinzelDecorative-Bold.ttf")
+	font_c = load("res://assets/font/BebasNeue-Regular.ttf")
 	font_b = load("res://assets/font/Kanit-Regular.ttf")
 	font_m = load("res://assets/font/Kanit-SemiBold.ttf")
 	var th := Theme.new()
@@ -143,7 +152,10 @@ func _ready() -> void:
 		schermo = "entra"
 	if rete.web:
 		rete.inizia()
-	get_viewport().size_changed.connect(func(): sporco = true)
+	get_window().size_changed.connect(func():
+		_adatta_scala()
+		sporco = true)
+	_adatta_scala()
 	if par.has("prova"):
 		_prova.call_deferred(str(par["prova"]))
 	if par.has("sala_prova") or par.has("entra_subito"):
@@ -199,11 +211,14 @@ func _stile(bg: Color, bordo := Color(0, 0, 0, 0), spessore := 0, raggio := 8) -
 	s.border_color = bordo
 	s.set_border_width_all(spessore)
 	s.set_corner_radius_all(raggio)
+	s.corner_detail = 1            # angoli tagliati, come sulle plance del gioco
 	s.content_margin_left = 8
 	s.content_margin_right = 8
 	s.content_margin_top = 4
 	s.content_margin_bottom = 4
 	return s
+
+## un riquadro a 9 pezzi della grafica (cornice, pannello, neon, targa...)
 
 func _pan(p: Control, x: float, y: float, w: float, h: float, bg := PIETRA, bordo := Color(0, 0, 0, 0), sp := 0, rag := 10) -> Panel:
 	var n := Panel.new()
@@ -259,24 +274,19 @@ func _rtl(p: Control, bb: String, fs: int, x: float, y: float, w: float, h: floa
 ## il testo più grande possibile che entra nel riquadro
 func _rtl_adatta(p: Control, bb: String, fs_max: int, x: float, y: float, w: float, h: float, col := CREMA, fs_min := 11) -> RichTextLabel:
 	var fs := fs_max
-	var r := _rtl(p, bb, fs, x, y, w, h, col)
-	r.fit_content = true
-	while fs > fs_min:
-		r.add_theme_font_size_override("normal_font_size", fs)
-		r.add_theme_font_size_override("bold_font_size", fs)
-		var alt := r.get_content_height()
-		if alt <= 0:
-			# il calcolo arriva dopo l'impaginazione: stima con il numero di caratteri
-			var per_riga := maxf(8.0, w / (fs * 0.52))
-			alt = int(ceil(Dati.pulito(bb).length() / per_riga) * fs * 1.35)
-		if alt <= h:
-			break
+	var testo := _senza_bb(bb)
+	var f: Font = font_m if bb.begins_with("[b]") else font_b
+	while fs > fs_min and f.get_multiline_string_size(testo, HORIZONTAL_ALIGNMENT_LEFT, w - 2, fs).y * 1.02 > h:
 		fs -= 1
-	r.fit_content = false
-	r.size = Vector2(w, h)
-	return r
+	return _rtl(p, bb, fs, x, y, w, h, col)
 
-func _btn(p: Control, t: String, fs: int, x: float, y: float, w: float, h: float, cb: Callable, attivo := true, col := PIETRA2, f: Font = null) -> Button:
+func _senza_bb(t: String) -> String:
+	if re_bb == null:
+		re_bb = RegEx.new()
+		re_bb.compile("\\[/?[a-z]+(=[^\\]]*)?\\]")
+	return re_bb.sub(t, "", true)
+
+func _btn(p: Control, t: String, fs: int, x: float, y: float, w: float, h: float, cb: Callable, attivo := true, col := PIETRA2, f: Font = null, ico := "") -> Button:
 	var b := Button.new()
 	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	b.clip_text = true
@@ -284,17 +294,34 @@ func _btn(p: Control, t: String, fs: int, x: float, y: float, w: float, h: float
 	b.custom_minimum_size = Vector2(w, h)
 	b.position = Vector2(x, y)
 	b.size = Vector2(w, h)
-	b.add_theme_font_override("font", f if f else font_m)
+	var ff: Font = f if f else font_c
+	var lato_i := minf(h - 14, 34.0) if ico != "" else 0.0
+	if ff == font_c:
+		fs = int(fs * 1.18)
+		var lim := w - 22 - (lato_i + 10 if ico != "" else 0.0)
+		var tw := font_c.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if tw > lim and h < fs * 2.5:
+			fs = maxi(12, int(fs * lim / tw))
+	b.add_theme_font_override("font", ff)
 	b.add_theme_font_size_override("font_size", fs)
-	b.add_theme_color_override("font_color", CREMA)
-	b.add_theme_color_override("font_hover_color", ORO2)
+	b.add_theme_color_override("font_color", BIANCO)
+	b.add_theme_color_override("font_hover_color", Color.WHITE)
 	b.add_theme_color_override("font_pressed_color", ORO2)
-	b.add_theme_color_override("font_disabled_color", Color(0.55, 0.55, 0.58))
-	b.add_theme_stylebox_override("normal", _stile(col, ORO.darkened(0.3), 2, 9))
-	b.add_theme_stylebox_override("hover", _stile(col.lightened(0.12), ORO2, 2, 9))
-	b.add_theme_stylebox_override("pressed", _stile(col.darkened(0.2), ORO2, 3, 9))
-	b.add_theme_stylebox_override("disabled", _stile(Color(0.13, 0.14, 0.17), Color(0.3, 0.3, 0.33), 1, 9))
-	b.add_theme_stylebox_override("focus", _stile(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 9))
+	b.add_theme_color_override("font_disabled_color", Color(0.5, 0.52, 0.56))
+	b.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.7))
+	b.add_theme_constant_override("outline_size", 4)
+	b.add_theme_constant_override("line_spacing", -4)
+	var neutro := col.s < 0.35 or col.v < 0.2
+	var c := Color(0.55, 0.64, 0.74) if neutro else _vivo(col)
+	b.add_theme_stylebox_override("normal", _stile_targa(c))
+	b.add_theme_stylebox_override("hover", _stile_targa(c.lightened(0.35)))
+	b.add_theme_stylebox_override("pressed", _stile_targa(c, "targa_giu"))
+	b.add_theme_stylebox_override("disabled", _stile_targa(Color(0.24, 0.26, 0.3)))
+	b.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
+	if ico != "":
+		for k in ["normal", "hover", "pressed", "disabled"]:
+			(b.get_theme_stylebox(k) as StyleBoxTexture).content_margin_left = lato_i + 16 if t != "" else 0.0
+		_ico(b, ico, 11 if t != "" else (w - lato_i) / 2.0, (h - lato_i) / 2.0, lato_i, BIANCO if attivo else Color(0.45, 0.47, 0.5))
 	b.disabled = not attivo
 	b.focus_mode = Control.FOCUS_NONE
 	b.pressed.connect(func():
@@ -303,7 +330,8 @@ func _btn(p: Control, t: String, fs: int, x: float, y: float, w: float, h: float
 	p.add_child(b)
 	return b
 
-## rilascio del dito o del tasto sinistro (i clic simulati dal tocco si ignorano: il tocco vale già)
+## tessera di un'azione: icona a sinistra, nome in grande e una riga di spiegazione (o il motivo per cui non si può)
+
 func _tocco(e: InputEvent) -> bool:
 	if e is InputEventScreenTouch:
 		return not e.pressed
@@ -332,11 +360,15 @@ func _img(p: Control, nome: String, x: float, y: float, w: float, h: float, cb :
 	return r
 
 func _titolo(p: Control, t: String, fs: int, x: float, y: float, w: float) -> Label:
-	var l := _et(p, t, fs, ORO2, x, y, w, font_t, true)
+	var l := _et(p, t, fs, ORO2, x, y, w, font_t, true, false)
 	l.add_theme_constant_override("outline_size", 10)
+	var tw := font_t.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if tw > w - 8:
+		l.add_theme_font_size_override("font_size", maxi(14, int(fs * (w - 8) / tw)))
 	return l
 
-## dimensione di una carta (rapporto 496x693) che entra in w x h
+## velo scuro a tutto schermo con la X per chiudere: ogni scheda si chiude nello stesso modo
+
 func _carta_dim(w: float, h: float, oriz := false) -> Vector2:
 	var r := 693.0 / 496.0 if not oriz else 496.0 / 693.0
 	var cw := w
@@ -373,96 +405,110 @@ func ridisegna() -> void:
 			_tavolo(w, h)
 
 func _sfondo(w: float, h: float, scuro := 0.35) -> void:
-	var sf := _img(radice, "mappa_piccola", 0, 0, w, h, Callable(), TextureRect.STRETCH_KEEP_ASPECT_COVERED)
-	sf.modulate = Color(scuro, scuro, scuro + 0.04)
+	if eroe_sfondo == "":
+		var l := ["achille", "elena", "eracle", "perseo", "ettore", "odisseo", "cassandra", "cleito"]
+		eroe_sfondo = l[randi() % l.size()] if not par.has("prova") else "achille"
+	var a := _arte(radice, "ui/eroe_" + eroe_sfondo, 0, 0, w, h)
+	a.modulate = Color(scuro, scuro, scuro + 0.03)
+	_sfuma(radice, 0, h * 0.6, w, h * 0.4, Color(0, 0, 0, 0), Color(0.01, 0.015, 0.025, 0.85))
 
 func _menu(w: float, h: float) -> void:
-	_sfondo(w, h, 0.42)
+	var vert := w < h
+	if vert:
+		_sfondo(w, h, 1.0)
+	else:
+		# l'eroe a destra, i comandi a sinistra
+		_pan(radice, 0, 0, w, h, Color(0.012, 0.016, 0.026), Color(0, 0, 0, 0), 0, 0)
+		if eroe_sfondo == "":
+			_sfondo(w, h, 0.0)
+		_arte(radice, "ui/eroe_" + eroe_sfondo, w * 0.3, 0, w * 0.7, h)
+	if vert:
+		_sfuma(radice, 0, 0, w, h * 0.25, Color(0.01, 0.015, 0.025, 0.85), Color(0, 0, 0, 0))
+		_sfuma(radice, 0, h * 0.35, w, h * 0.65, Color(0, 0, 0, 0), Color(0.01, 0.015, 0.025, 0.95))
+	else:
+		_sfuma(radice, w * 0.3 - 1, 0, w * 0.34, h, Color(0.012, 0.016, 0.026), Color(0.012, 0.016, 0.026, 0), true)
+		_sfuma(radice, 0, h * 0.7, w, h * 0.3, Color(0, 0, 0, 0), Color(0.012, 0.016, 0.026, 0.8))
 	var cw := minf(560.0, w * 0.86)
-	var x := (w - cw) / 2.0
-	var y := h * 0.07
-	_titolo(radice, "LORDS OF HELLAS", int(minf(86.0, w / 11.0)), 0, y, w)
-	y += minf(86.0, w / 11.0) * 1.35
-	_et(radice, "Eroi, eserciti, mostri e monumenti degli dei nella Grecia dei secoli bui", int(minf(24.0, w / 36.0)), CREMA, 0, y, w, font_b, true)
-	y += 56
-	var bh := clampf(h * 0.075, 52.0, 72.0)
-	var passo := bh + 14
-	_btn(radice, "Nuova partita", 28, x, y, cw, bh, func():
+	var x := (w - cw) / 2.0 if vert else w * 0.05
+	var voci := 4 + int(not salvato.is_empty()) + int(rete.web)
+	var bh := clampf((h * (0.42 if vert else 0.6)) / voci - 12, 50.0, 74.0)
+	var th := clampf(h * 0.24, 150.0, 220.0)
+	var y := (h - th - 26 - voci * (bh + 12) - 34) * (0.8 if vert else 0.5)
+	if vert:
+		y = h * 0.05
+	var t := _cornice(radice, x, y, cw, th, AZZURRO)
+	_titolo(t, "Lords", int(th * 0.3), 20, th * 0.10, cw - 40)
+	_titolo(t, "of Hellas", int(th * 0.3), 20, th * 0.40, cw - 40)
+	_et(t, "Eroi, eserciti, mostri e monumenti degli dei", 18, CREMA, 20, th * 0.76, cw - 40, font_b, true, false)
+	y += th + 26
+	if vert:
+		y = h - voci * (bh + 12) - 50
+	var fa := func(testo: String, ico: String, col: Color, cb: Callable) -> void:
+		_btn(radice, testo, 25, x, y, cw, bh, cb, true, col, null, ico)
+	var elenco := []
+	if not salvato.is_empty():
+		elenco.append(["Riprendi la partita", "si", Color(0.25, 0.75, 0.45), _riprendi])
+	elenco.append(["Nuova partita", "sfida", ROSSO, func():
 		guidata = false
 		schermo = "nuova"
-		sporco = true, true, ROSSO.darkened(0.15), font_m)
-	y += passo
-	_btn(radice, "Partita guidata (impara a giocare)", 24, x, y, cw, bh, func():
+		sporco = true])
+	elenco.append(["Partita guidata: impara a giocare", "consiglio", AZZURRO, func():
 		guidata = true
-		_inizia_guidata(), true, Color(0.15, 0.32, 0.38))
-	y += passo
-	if not salvato.is_empty():
-		_btn(radice, "Riprendi la partita salvata", 24, x, y, cw, bh, _riprendi, true, Color(0.2, 0.3, 0.2))
-		y += passo
-	_btn(radice, "Entra in una partita online", 24, x, y, cw, bh, func():
+		_inizia_guidata()])
+	elenco.append(["Entra in una partita online", "online", PIETRA2, func():
 		schermo = "entra"
-		sporco = true)
-	y += passo
-	_btn(radice, "Regolamento e guida", 24, x, y, cw, bh, func():
-		_apri_regole(0))
-	y += passo
+		sporco = true])
+	elenco.append(["Regolamento", "regole", PIETRA2, func(): _apri_regole(0)])
 	if rete.web:
-		_btn(radice, "Schermo intero", 20, x + cw * 0.2, y, cw * 0.6, bh * 0.75, func(): rete.schermo_intero())
-	_et(radice, "Conversione digitale del gioco di Adam Kwapiński (Awaken Realms). Grafica del modulo TTS, testi in italiano.", 15, GRIGIO, 0, h - 34, w, font_b, true)
+		elenco.append(["Schermo intero", "mappa", PIETRA2, func(): rete.schermo_intero()])
+	for e in elenco:
+		_btn(radice, e[0], 24, x, y, cw, bh, e[3], true, e[2], null, e[1])
+		y += bh + 12
+	_et(radice, "Dal gioco di Adam Kwapiński (Awaken Realms). Testi in italiano.", 14, Color(0.7, 0.72, 0.76), x, h - 28, cw, font_b, vert, false)
 
 # ------------------------------------------------------------------ preparazione
+
 func _nuova(w: float, h: float) -> void:
-	_sfondo(w, h, 0.3)
-	var cw := minf(820.0, w * 0.94)
+	_sfondo(w, h, 0.45)
+	var cw := minf(1040.0, w - 32)
 	var x := (w - cw) / 2.0
-	var y := h * 0.05
-	_titolo(radice, "Nuova partita", int(minf(56.0, w / 16.0)), 0, y, w)
-	y += 80
-	_et(radice, "Quanti eroi al tavolo?", 24, CREMA, x, y, cw * 0.5, font_m)
+	var chh := minf(h - 32, 390.0 + num_giocatori * 78.0)
+	var p := _cornice(radice, x, (h - chh) / 2.0, cw, chh, ORO)
+	var iw := cw - 56
+	x = 28.0
+	var y := 26.0
+	_titolo(p, "Nuova partita", 44, x, y, iw)
+	y += 70
 	var max_g := 6 if regole_opz.get("reworked", false) else 4
 	if num_giocatori > max_g:
 		num_giocatori = max_g
-	var passo_b := minf(92.0, (cw * 0.5) / (max_g - 1))
+	_et(p, "Quanti eroi al tavolo?", 28, BIANCO, x, y + 8, iw * 0.42, font_c, false, false)
+	var voci := []
 	for i in range(2, max_g + 1):
-		var k := i
-		_btn(radice, str(i), 26, x + cw * 0.5 + (i - 2) * passo_b, y - 6, passo_b - 10, 50, func():
-			num_giocatori = k
-			sporco = true, true, ROSSO if num_giocatori == i else PIETRA2)
+		voci.append([str(i), str(i)])
+	_scelta_voci(p, voci, str(num_giocatori), x + iw * 0.42, y, iw * 0.58, 50, 25, func(k): num_giocatori = int(k))
 	y += 64
-	var rh := clampf(h * 0.085, 54.0, 76.0 if num_giocatori <= 4 else 64.0)
+	var basso := 214.0
+	var rh := clampf((chh - y - basso) / num_giocatori - 8, 50.0, 72.0)
+	var cols := [Color(0.85, 0.25, 0.2), Color(0.25, 0.55, 0.95), Color(0.35, 0.75, 0.35), Color(0.95, 0.8, 0.25), Color(0.65, 0.4, 0.9), Color(0.65, 0.45, 0.3)]
 	for i in num_giocatori:
 		var k := i
 		var c: Dictionary = posti_conf[i]
-		_pan(radice, x, y, cw, rh, Color(0.1, 0.11, 0.15, 0.92), ORO.darkened(0.5), 1)
-		var le := LineEdit.new()
-		le.text = c["nome"]
-		le.max_length = 16
-		le.position = Vector2(x + 12, y + (rh - 48) / 2)
-		le.size = Vector2(cw * 0.36, 48)
-		le.add_theme_font_size_override("font_size", 22)
+		var q := _quadro(p, x, y, iw, rh, cols[i], 0.55)
+		_et(q, str(i + 1), 28, cols[i], 6, (rh - 34) / 2, 34, font_c, true, false)
+		var le := _campo(q, c["nome"], "Nome", 44, (rh - 42) / 2, iw * 0.34 - 44, 42, 20, 16)
 		le.text_changed.connect(func(t): posti_conf[k]["nome"] = t)
-		radice.add_child(le)
-		var tipi := [["umano", "Persona qui"], ["ia", "Computer"], ["online", "Online"]]
-		var bx := x + cw * 0.39
-		var bw := (cw * 0.6 - 24) / 3.0
-		for tp in tipi:
-			var t: String = tp[0]
-			_btn(radice, tp[1], 19, bx, y + (rh - 48) / 2, bw - 6, 48, func():
-				posti_conf[k]["tipo"] = t
-				sporco = true, true, Color(0.55, 0.38, 0.12) if c["tipo"] == t else PIETRA2)
-			bx += bw
+		_scelta_voci(q, [["umano", "Qui", "persona"], ["ia", "Computer", "computer"], ["online", "Online", "online"]], c["tipo"], iw * 0.36, (rh - 44) / 2, iw * 0.64 - 6, 44, 19, func(t): posti_conf[k]["tipo"] = t)
 		y += rh + 8
-	y += 6
-	_et(radice, "Persona qui: gioca su questo schermo (anche in più persone, a turno). Computer: un avversario artificiale. Online: un amico che entra da un altro computer, tablet o telefono con il codice della stanza.", 17, GRIGIO, x, y, cw, font_b, false)
-	y += 72
-	var cb := CheckBox.new()
-	cb.text = "Consigliere: spiegazioni e suggerimenti durante il turno"
-	cb.button_pressed = consigli
-	cb.position = Vector2(x, y)
-	cb.add_theme_font_size_override("font_size", 20)
-	cb.toggled.connect(func(v): consigli = v)
-	radice.add_child(cb)
-	y += 54
+	y = chh - basso + 6
+	var mz := (iw - 16) / 2.0
+	_et(p, "Avversari al computer", 21, CREMA, x, y, mz, font_c, false, false)
+	_scelta_voci(p, [["facile", "Facile"], ["esperta", "Esperto"]], str(regole_opz.get("ia", "esperta")), x, y + 28, mz, 46, 20, func(k):
+		regole_opz["ia"] = k
+		_salva_opzioni())
+	_et(p, "Consigliere: spiega e suggerisce", 21, CREMA, x + mz + 16, y, mz, font_c, false, false)
+	_scelta_voci(p, [["si", "Acceso"], ["no", "Spento"]], "si" if consigli else "no", x + mz + 16, y + 28, mz + 6, 46, 20, func(k): consigli = k == "si")
+	y += 84
 	var attive := []
 	for o in OPZIONI:
 		if o[0] == "attivo":
@@ -470,11 +516,6 @@ func _nuova(w: float, h: float) -> void:
 				attive.append("%s attivo" % str(regole_opz["attivo"]).capitalize())
 		elif regole_opz.get(o[0], false) and (not o[3] or regole_opz.get("reworked", false)):
 			attive.append(o[1])
-	_btn(radice, "Regole opzionali", 21, x, y, 260, 52, func():
-		schermo = "opzioni"
-		sporco = true, true, PIETRA2, font_m)
-	_et(radice, ("Attive: " + ", ".join(attive)) if not attive.is_empty() else "Nessuna: si gioca con la scatola base.", 17, ORO if not attive.is_empty() else GRIGIO, x + 276, y + 2, cw - 276, font_b, false, true, 50)
-	y += 64
 	var umani := 0
 	var online := 0
 	for i in num_giocatori:
@@ -482,64 +523,111 @@ func _nuova(w: float, h: float) -> void:
 			umani += 1
 		if posti_conf[i]["tipo"] == "online":
 			online += 1
-	_btn(radice, "Indietro", 22, x, h - 92, cw * 0.22, 62, func():
+	var nota := ("Regole attive: " + ", ".join(attive)) if not attive.is_empty() else "Si gioca con la scatola base."
+	var cn := ORO2 if not attive.is_empty() else GRIGIO
+	if online > 0 and not rete.web:
+		nota = "La partita online funziona nella versione web."
+		cn = Color(1, 0.6, 0.5)
+	elif umani == 0:
+		nota = "Tutti al computer: guarderai la partita. " + nota
+	_rtl_adatta(p, nota, 16, x, y, iw, 26, cn, 10)
+	y = chh - 88
+	_btn(p, "Menu", 21, x, y, iw * 0.2, 60, func():
 		schermo = "menu"
-		sporco = true)
-	var esp: bool = regole_opz.get("ia", "esperta") == "esperta"
-	_btn(radice, "Computer: esperto" if esp else "Computer: facile", 20, x + cw * 0.24, h - 92, cw * 0.28, 62, func():
-		regole_opz["ia"] = "facile" if esp else "esperta"
-		_salva_opzioni()
-		sporco = true, true, PIETRA2, font_m)
-	var testo := "INIZIA" if online == 0 else "APRI LA STANZA ONLINE"
-	_btn(radice, testo, 28 if cw > 700 else 22, x + cw * 0.54, h - 92, cw * 0.46, 62, func():
+		sporco = true, true, PIETRA2, null, "indietro")
+	_btn(p, "Regole opzionali", 21, x + iw * 0.2 + 10, y, iw * 0.34 - 10, 60, func():
+		schermo = "opzioni"
+		sporco = true, true, PIETRA2, null, "impresa")
+	_btn(p, "Inizia" if online == 0 else "Apri la stanza", 28, x + iw * 0.54 + 10, y, iw * 0.46 - 10, 60, func():
 		if online > 0:
 			_apri_sala()
 		else:
-			_inizia_partita(), online == 0 or rete.web, ROSSO, font_m)
-	if umani == 0:
-		_et(radice, "Tutti al computer: guarderai la partita fra gli avversari artificiali.", 18, AZZURRO, x, h - 128, cw, font_b)
-	if online > 0 and not rete.web:
-		_et(radice, "La partita online funziona nella versione web (GitHub Pages).", 18, Color(1, 0.6, 0.5), x, h - 128, cw, font_b)
+			_inizia_partita(), online == 0 or rete.web, ROSSO)
 
 func _opzioni(w: float, h: float) -> void:
-	_sfondo(w, h, 0.25)
-	var col := 2 if w >= h else 1
-	var cw := minf(1400.0 if col == 2 else 1000.0, w * 0.96)
-	var x0 := (w - cw) / 2.0
-	var y0 := h * 0.03
-	_titolo(radice, "Regole opzionali", int(minf(46.0, w / 20.0)), 0, y0, w)
-	y0 += 64
+	_sfondo(w, h, 0.4)
+	var vert := w < h
+	var cw := minf(1360.0, w - 24)
+	var chh := h - 24
+	var p := _cornice(radice, (w - cw) / 2.0, 12, cw, chh, ORO)
+	_titolo(p, "Regole opzionali", 38, 28, 24, cw - 56)
+	var y0 := 86.0
+	var dw := cw - 56 if vert else cw * 0.4       # la scheda che spiega la regola scelta
+	var dh := 330.0 if vert else chh - y0 - 28
+	var lw := cw - 56 if vert else cw - dw - 68
+	var lh := chh - y0 - dh - 40 if vert else dh
 	var rw: bool = regole_opz.get("reworked", false)
-	var righe := ceili(OPZIONI.size() / float(col))
-	var rh := (h - y0 - 100) / righe
-	var lw := (cw - (col - 1) * 12) / col
+	var col := 2
+	var righe := ceili((OPZIONI.size() - 1) / float(col))
+	# il Reworked in cima, da solo: tutte le altre dipendono da lui
+	var rh := lh / (righe + 1)
 	for idx in OPZIONI.size():
 		var o: Array = OPZIONI[idx]
 		var k: String = o[0]
-		var attiva: bool = regole_opz.get(k, false) if k != "attivo" else str(regole_opz.get("attivo", "")) != ""
 		var ok: bool = not o[3] or rw
-		var x := x0 + (idx / righe) * (lw + 12)
-		var y := y0 + (idx % righe) * rh
-		_pan(radice, x, y, lw, rh - 6, Color(0.1, 0.11, 0.15, 0.92) if ok else Color(0.08, 0.08, 0.1, 0.7), ORO if attiva and ok else ORO.darkened(0.6), 2 if attiva and ok else 1)
-		var bh := minf(46.0, rh - 18)
-		if k == "attivo":
-			var dei := ["", "zeus", "atena", "ermes", "poseidone", "apollo", "ade", "efesto", "atlante"]
-			var nomi := {"": "No", "zeus": "Zeus", "atena": "Atena", "ermes": "Ermes", "poseidone": "Poseid.", "apollo": "Apollo", "ade": "Ade", "efesto": "Efesto", "atlante": "Atlante"}
-			var cur := str(regole_opz.get("attivo", ""))
-			_btn(radice, nomi.get(cur, "No"), 17, x + 8, y + (rh - 6 - bh) / 2, 70, bh, func():
-				regole_opz["attivo"] = dei[(dei.find(cur) + 1) % dei.size()]
-				_salva_opzioni()
-				sporco = true, ok, ROSSO if attiva else PIETRA2, font_m)
+		var attiva: bool = regole_opz.get(k, false) if k != "attivo" else str(regole_opz.get("attivo", "")) != ""
+		var x := 28.0
+		var y := y0
+		var tw := lw
+		if idx > 0:
+			tw = lw / col - 5
+			x += ((idx - 1) / righe) * (lw / col + 2)
+			y += (1 + (idx - 1) % righe) * rh
+		var scelta := opz_vista == k
+		var q := _quadro(p, x, y, tw, rh - 7, ORO if scelta else (Color(0.25, 0.75, 0.45) if attiva and ok else ACCIAIO), 1.0 if scelta or (attiva and ok) else 0.35)
+		q.gui_input.connect(func(e):
+			if _tocco(e):
+				opz_vista = k
+				sporco = true)
+		var bh := minf(42.0, rh - 19)
+		var fs := 21 if idx > 0 else 26
+		var nw := font_c.get_string_size(o[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		if nw > tw - 104:
+			fs = maxi(14, int(fs * (tw - 104) / nw))
+		_et(q, o[1], fs, BIANCO if ok else Color(0.45, 0.47, 0.5), 14, (rh - 7 - fs * 1.2) / 2.0, tw - 98, font_c, false, false)
+		if k == "attivo" and attiva:
+			_btn(q, str(regole_opz["attivo"]).capitalize(), 15, tw - 84, (rh - 7 - bh) / 2.0, 74, bh, func():
+				opz_vista = k
+				sporco = true, ok, Color(0.25, 0.75, 0.45))
 		else:
-			_btn(radice, "Sì" if attiva else "No", 20, x + 8, y + (rh - 6 - bh) / 2, 70, bh, func():
-				regole_opz[k] = not regole_opz.get(k, false)
+			_interruttore(q, attiva, tw - 84, (rh - 7 - bh) / 2.0, 74, bh, func():
+				opz_vista = k
+				if k != "attivo":
+					regole_opz[k] = not regole_opz.get(k, false)
+					_salva_opzioni(), ok)
+	# la scheda
+	var dx := 28.0 if vert else cw - dw - 28
+	var dy := chh - dh - 28 if vert else y0
+	var s := _quadro(p, dx, dy, dw, dh, ORO)
+	var o := []
+	for z in OPZIONI:
+		if z[0] == opz_vista:
+			o = z
+	var ok2: bool = not o[3] or rw
+	_targhetta(s, o[1], 27, 14, 14, dw - 28, 42, ORO)
+	_rtl_adatta(s, o[2], 23, 22, 70, dw - 44, dh - 70 - (150 if opz_vista == "attivo" else 84), CREMA, 13)
+	if not ok2:
+		_et(s, "Serve prima il Reworked.", 20, Color(1, 0.65, 0.5), 22, dh - 118, dw - 44, font_c, true, false)
+	if opz_vista == "attivo":
+		var dei := [["", "Nessuno"], ["zeus", "Zeus"], ["atena", "Atena"], ["ermes", "Ermes"], ["poseidone", "Poseidone"], ["apollo", "Apollo"], ["ade", "Ade"], ["efesto", "Efesto"], ["atlante", "Atlante"]]
+		var bw := (dw - 28) / 3.0
+		var bh := 24.0 if dh < 300 else 38.0
+		for i in dei.size():
+			var kk: String = dei[i][0]
+			_btn(s, dei[i][1], 17, 14 + (i % 3) * bw, dh - 74 - 3 * (bh + 4) + (i / 3) * (bh + 4) + 60, bw - 6, bh, func():
+				regole_opz["attivo"] = kk
 				_salva_opzioni()
-				sporco = true, ok, ROSSO if attiva else PIETRA2, font_m)
-		_et(radice, o[1], 19, ORO if ok else GRIGIO, x + 88, y + 3, lw - 96, font_m, false, false)
-		_rtl_adatta(radice, o[2] if ok else o[2] + " (serve il Reworked)", 15, x + 88, y + 28, lw - 96, rh - 38, CREMA if ok else GRIGIO, 10)
-	_btn(radice, "Fatto", 24, (w - 260) / 2, h - 80, 260, 58, func():
+				sporco = true, ok2, Color(0.25, 0.75, 0.45) if str(regole_opz.get("attivo", "")) == kk else PIETRA2)
+	_btn(p, "Fatto", 22, 24, 22, 150, 52, func():
 		schermo = "nuova"
-		sporco = true, true, ROSSO, font_m)
+		sporco = true, true, PIETRA2, null, "indietro")
+
+# ================================================================== il tavolo
+var RG := Rect2()      # i giocatori
+var RM := Rect2()      # la mappa
+var RD := Rect2()      # la decisione in corso
+var RS := Rect2()      # la striscia delle carte
+var TOP := 50.0
 
 func _salva_opzioni() -> void:
 	var t := JSON.stringify(regole_opz)
@@ -602,7 +690,7 @@ func _nuovo_motore() -> void:
 	add_child(motore)
 	ia = IA.new()
 	ia.motore = motore
-	if regole_opz.get("ia", "esperta") == "esperta":
+	if regole_opz.get("ia", "esperta") == "esperta" and not par.has("facile"):
 		ia.simulazioni = 150
 		ia.tempo_ms = 1600
 	motore.domanda.connect(_domanda)
@@ -782,40 +870,57 @@ func _centra_regioni(regs: Array) -> void:
 			mappa3d.centra_su(regs[0])
 
 # ================================================================== il tavolo
-var L_W := 330.0
-var R_W := 400.0
-var TOP := 54.0
-var BOT := 210.0
 
 func _misure(w: float, h: float) -> void:
-	L_W = clampf(w * 0.17, 250.0, 340.0)
-	R_W = clampf(w * 0.215, 300.0, 430.0)
-	TOP = clampf(h * 0.05, 44.0, 56.0)
-	BOT = clampf(h * 0.205, 150.0, 240.0)
+	TOP = 50.0
+	if w >= h:
+		var lw := clampf(w * 0.175, 212.0, 290.0)
+		var rw := clampf(w * 0.27, 330.0, 440.0)
+		var bot := clampf(h * 0.215, 160.0, 250.0)
+		RG = Rect2(0, TOP, lw, h - TOP)
+		RM = Rect2(lw, TOP, w - lw - rw, h - TOP - bot)
+		RD = Rect2(w - rw, TOP, rw, h - TOP - bot)
+		RS = Rect2(lw, h - bot, w - lw, bot)
+	else:
+		var gh := 172.0
+		var bot := clampf(h * 0.13, 150.0, 190.0)
+		var dh := clampf(h * 0.3, 380.0, 520.0)
+		RG = Rect2(0, TOP, w, gh)
+		RM = Rect2(0, TOP + gh, w, h - TOP - gh - bot - dh)
+		RD = Rect2(0, h - bot - dh, w, dh)
+		RS = Rect2(0, h - bot, w, bot)
 
 func _tavolo(w: float, h: float) -> void:
 	_misure(w, h)
-	var mx := L_W
-	var mw := w - L_W - R_W
-	var mh := h - TOP - BOT
-	mappa2d.position = Vector2(mx, TOP)
-	mappa2d.size = Vector2(mw, mh)
+	var mx := RM.position.x
+	var my := RM.position.y
+	var mw := RM.size.x
+	var mh := RM.size.y
+	mappa2d.position = RM.position
+	if mappa2d.size != RM.size:
+		mappa2d.size = RM.size
+		tavolo_pronto = false
 	if not tavolo_pronto:
 		tavolo_pronto = true
 		mappa2d._adatta()
 	if mappa3d:
-		mappa3d.position = Vector2(mx, TOP)
-		mappa3d.size = Vector2(mw, mh)
+		mappa3d.position = RM.position
+		mappa3d.size = RM.size
 		mappa3d.visible = vista3d
 	mappa2d.visible = not vista3d
 	if motore == null or motore.G.is_empty():
-		_pan(radice, 0, 0, w, TOP, NOTTE)
-		_et(radice, "Preparazione del tavolo...", 22, CREMA, 0, 10, w, font_m, true)
+		_sfondo(w, h, 0.4)
+		_titolo(radice, "Preparazione del tavolo...", 34, 0, h * 0.45, w)
 		return
+	for r in [RG, RD, RS]:
+		var f := _pan(radice, r.position.x, r.position.y, r.size.x, r.size.y, NOTTE, Color(0, 0, 0, 0), 0, 0)
+		f.mouse_filter = Control.MOUSE_FILTER_STOP
+	_pan(radice, mx, my, mw, mh, Color(0, 0, 0, 0), Color(0.02, 0.02, 0.03), 2, 0).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_barra(w)
-	_giocatori(0, TOP, L_W, h - TOP)
-	_pannello_destro(w - R_W, TOP, R_W, h - TOP)
-	_mano(mx, h - BOT, mw, BOT)
+	_giocatori()
+	var hud := _sopra_mappa()
+	_pannello_destro()
+	_striscia()
 	# regioni da evidenziare per la domanda in corso
 	var d := domanda_attiva()
 	var evid := []
@@ -840,23 +945,41 @@ func _tavolo(w: float, h: float) -> void:
 		mappa3d.evidenzia(evid, da)
 	# finestre sopra la mappa
 	if not battaglia_ora.is_empty():
-		_finestra_battaglia(mx, TOP, mw, mh)
+		_finestra_battaglia(mx, my, mw, mh)
 	if not caccia_ora.is_empty():
-		_finestra_caccia(mx, TOP, mw, mh)
+		_finestra_caccia(mx, my, mw, mh)
 	if not d.is_empty() and _mia(d) and d.get("tipo", "") == "scelta" and d.get("carte", false):
-		_scelta_carte(mx, TOP, mw, mh, d)
+		_scelta_carte(mx, my, mw, mh, d)
 	elif not d.is_empty() and _mia(d) and d.get("tipo", "") == "scelta" and d.get("cosa", "") == "eroe":
-		_scelta_eroe(mx, TOP, mw, mh, d)
+		_scelta_eroe(mx, my, mw, mh, d)
 	if not scena_ora.is_empty():
-		_mostra_scena(mx, TOP, mw, mh)
-	if not banner.is_empty():
-		var bw := minf(mw * 0.9, 760.0)
-		var p := _pan(radice, mx + (mw - bw) / 2, TOP + 18, bw, 96, Color(0.04, 0.05, 0.08, 0.88), ORO, 2, 14)
-		p.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_et(p, banner["t"], 34, ORO2, 0, 8, bw, font_t, true, false)
-		_et(p, banner["s"], 20, CREMA, 0, 58, bw, font_b, true, false)
+		if battaglia_ora.is_empty():
+			_mostra_scena(mx, my + hud, mw, mh - hud)
+		else:
+			# durante una battaglia la carta giocata compare sopra il riquadro, senza coprire i due eroi
+			_mostra_scena(mx, my, mw, mh - minf(mh * 0.5, 320.0) - 8)
+	if not banner.is_empty() and not motore.fine and scena_ora.is_empty() and battaglia_ora.is_empty() and caccia_ora.is_empty():
+		var bw := minf(mw * 0.86, 620.0)
+		var bx := mx + (mw - bw) / 2
+		var by := my + hud + 10
+		# turni e azioni: una targa sottile, per non coprire la mappa; gli annunci importanti hanno la cornice
+		var bt: String = banner["t"]
+		var bs: String = banner["s"]
+		var nomi: Array = Dati.EROI.values().map(func(e): return e["n"])
+		if bs.begins_with("Giro") or nomi.has(bs):
+			var q := Control.new()
+			q.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			radice.add_child(q)
+			var tw := minf(bw, 440.0)
+			_targhetta(q, bt if bs.begins_with("Giro") else "%s: %s" % [bs, bt], 27, mx + (mw - tw) / 2, my + (8 if hud < 70 and mw > 900 else hud + 8), tw, 44, Dati.COLORI.get(motore.G[motore.turno_di]["colore"], ORO))
+		else:
+			var p := _cornice(radice, bx, by, bw, 104 if bs != "" else 82, ORO)
+			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_titolo(p, bt, 30, 20, 16, bw - 40)
+			if bs != "":
+				_et(p, bs, 18, CREMA, 20, 60, bw - 40, font_b, true, false)
 	if motore.fine:
-		_finestra_fine(mx, TOP, mw, mh)
+		_finestra_fine(mx, my, mw, mh)
 	if dettaglio >= 0:
 		_dettaglio(w, h)
 	if mostra_diario:
@@ -872,6 +995,8 @@ func _tavolo(w: float, h: float) -> void:
 	if sipario >= 0 and not ospite:
 		_sipario(w, h)
 
+# ------------------------------------------------------------------ barra in alto
+
 func _mia(d: Dictionary) -> bool:
 	if ospite:
 		return int(d.get("g", -1)) == ospite_g
@@ -880,27 +1005,37 @@ func _mia(d: Dictionary) -> bool:
 
 # ------------------------------------------------------------------ barra in alto
 func _barra(w: float) -> void:
-	_pan(radice, 0, 0, w, TOP, Color(0.04, 0.05, 0.07), Color(0, 0, 0, 0), 0, 0)
+	var b := _img(radice, "ui/barra", 0, 0, w, TOP, Callable(), TextureRect.STRETCH_TILE)
+	b.mouse_filter = Control.MOUSE_FILTER_STOP
+	var vert := w < H()
 	var g = motore.turno_di
-	var testo := "Giro %d  -  turno di %s" % [motore.giro, motore.chi(g)] if motore.G[g]["eroe"] != "" else "Scelta degli eroi"
-	_et(radice, testo, 22, ORO2, 14, (TOP - 30) / 2, L_W + 200, font_m, false, false)
+	var col: Color = Dati.COLORI.get(motore.G[g]["colore"], GRIGIO)
+	var bh := TOP - 8
+	_targhetta(radice, "Giro %d" % maxi(1, motore.giro), 24, 6, 6, 118, TOP - 14, ORO)
+	var testo: String = "Turno di %s" % motore.chi(g) if motore.G[g]["eroe"] != "" else "Scelta degli eroi"
+	var x := 134.0
+	_et(radice, testo, 26, col.lightened(0.45), x, (TOP - 32) / 2, 250, font_c, false, false)
+	# i pulsanti: solo icona dove lo spazio è poco
+	var stretto := w < 1250
+	var voci := [["2D" if vista3d else "3D", "mappa" if vista3d else "cubo", _cambia_vista],
+		["Diario", "diario", func():
+			mostra_diario = not mostra_diario
+			sporco = true],
+		["Regole", "regole", func(): _apri_regole(0)],
+		["Menu", "menu", func():
+			schermo = "menu"
+			sporco = true]]
+	var bw := 54.0 if vert else (100.0 if stretto else 112.0)
+	var bx := w - voci.size() * (bw + 5) - 3
+	for i in voci.size():
+		_btn(radice, "" if vert else voci[i][0], 17, bx + i * (bw + 5), 4, bw, bh, voci[i][2], true, PIETRA2, null, voci[i][1])
 	var ult := ""
 	for i in range(diario.size() - 1, -1, -1):
 		if diario[i][1] != "carta":
 			ult = diario[i][0]
 			break
-	var bw := 96.0
-	var bx := w - bw * 4 - 46
-	_et(radice, ult, 18, CREMA, L_W + 230, (TOP - 26) / 2, maxf(100.0, bx - L_W - 240), font_b, false, false)
-	var bh := TOP - 12
-	_btn(radice, "2D" if vista3d else "3D", 18, bx, 6, bw, bh, _cambia_vista)
-	_btn(radice, "Diario", 18, bx + bw + 8, 6, bw, bh, func():
-		mostra_diario = not mostra_diario
-		sporco = true)
-	_btn(radice, "Regole", 18, bx + (bw + 8) * 2, 6, bw, bh, func(): _apri_regole(0))
-	_btn(radice, "Menu", 18, bx + (bw + 8) * 3, 6, bw, bh, func():
-		schermo = "menu"
-		sporco = true)
+	x += minf(250.0, font_c.get_string_size(testo, HORIZONTAL_ALIGNMENT_LEFT, -1, 26).x + 22)
+	_et(radice, ult, 16, CREMA, x, (TOP - 24) / 2, maxf(60.0, bx - x - 12), font_b, false, false)
 
 func _cambia_vista() -> void:
 	vista3d = not vista3d
@@ -911,221 +1046,136 @@ func _cambia_vista() -> void:
 		mappa3d.aggiorna(motore)
 	sporco = true
 
-# ------------------------------------------------------------------ i giocatori (colonna a sinistra)
-func _giocatori(x: float, y: float, w: float, h: float) -> void:
-	_pan(radice, x, y, w, h, Color(0.07, 0.08, 0.11), Color(0, 0, 0, 0), 0, 0)
+# ------------------------------------------------------------------ i giocatori
+
+func _giocatori() -> void:
 	var n = motore.n()
-	var bh = (h - 8) / n
-	for g in n:
-		_scheda(g, x + 6, y + 4 + g * bh, w - 12, bh - 6)
+	var vert := RG.size.x > RG.size.y * 1.5
+	if vert:
+		var bw = (RG.size.x - 6) / n
+		for g in n:
+			_scheda(g, 4 + g * bw, RG.position.y + 3, bw - 4, RG.size.y - 6)
+	else:
+		var bh = (RG.size.y - 6) / n
+		for g in n:
+			_scheda(g, 4, RG.position.y + 3 + g * bh, RG.size.x - 6, minf(bh - 4, 330.0))
 
 func _scheda(g: int, x: float, y: float, w: float, h: float) -> void:
 	var G: Dictionary = motore.G[g]
 	var col: Color = Dati.COLORI.get(G["colore"], GRIGIO)
 	var attivo = motore.turno_di == g
-	var p := _pan(radice, x, y, w, h, Color(0.1, 0.115, 0.15), col if attivo else col.darkened(0.55), 3 if attivo else 2, 10)
+	var p := _quadro(radice, x, y, w, h, col, 1.0 if attivo else 0.45)
 	p.gui_input.connect(func(e):
 		if _tocco(e):
 			dettaglio = g
 			sporco = true)
-	var fh := minf(h - 12, 150.0)
-	var fw := minf(w * 0.3, fh * 0.75)
+	var r := clampf((h - 22) / 6.4, 17.0, 27.0)         # altezza di una riga di dati
+	var righe := 4 if h >= r * 4 + 70 else 3
+	var ah := h - 16 - righe * (r + 5)
+	# il volto dell'eroe con il nome
 	if G["eroe"] != "":
-		_img(p, "eroi/" + G["eroe"], 4, 6, fw, fh)
-	var tx := fw + 10
-	var tw := w - tx - 6
-	var nome_eroe = Dati.EROI[G["eroe"]]["n"] if G["eroe"] != "" else "?"
-	var fs := int(clampf(minf(h / 9.0, (w - fw - 16) / 9.5), 12.0, 22.0))
-	_et(p, nome_eroe, fs + 4, col.lightened(0.35), tx, 4, tw, font_m, false, false)
-	var tipo := {"umano": "", "ia": " (computer)", "online": " (online)"}.get(posti[g]["tipo"] if g < posti.size() else "ia", "")
-	_et(p, G["nome"] + tipo, fs - 2, GRIGIO, tx, 4 + fs * 1.45, tw, font_b, false, false)
-	# attributi
-	var ay := 4 + fs * 2.75
-	var aw := tw / 3.0
+		var a := _arte(p, "ui/eroe_" + G["eroe"], 7, 7, w - 14, ah)
+		if not attivo:
+			a.modulate = Color(0.62, 0.62, 0.66)
+	_sfuma(p, 7, 7 + ah * 0.3, w - 14, ah * 0.7, Color(0, 0, 0, 0), Color(0.03, 0.035, 0.05, 0.95))
+	_pan(p, 7, 7, 5, ah, col, Color(0, 0, 0, 0), 0, 0).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var fs := int(clampf(ah * 0.42, 19.0, 34.0))
+	var nome_eroe = Dati.EROI[G["eroe"]]["n"] if G["eroe"] != "" else "Da scegliere"
+	var tipo: String = {"umano": "", "ia": "computer", "online": "online"}.get(posti[g]["tipo"] if g < posti.size() else "ia", "")
+	var chi_gioca: String = G["nome"]
+	_et(p, nome_eroe, fs, BIANCO, 18, 7 + ah - fs * 1.2 - (15 if ah > 44 else 0), w - 26, font_c, false, false)
+	if ah > 44:
+		_et(p, chi_gioca, 13, col.lightened(0.55), 18, 7 + ah - 19, w - 46, font_b, false, false)
+	if tipo != "":
+		_ico(p, "computer" if tipo == "computer" else "online", w - 30, 11, 18, Color(1, 1, 1, 0.8))
+	# riga 1: gli attributi, con le icone della plancia; rosso = infortunio
+	var ry := 7 + ah + 4
+	var cw := (w - 14) / 3.0
 	var i := 0
 	for a in Dati.ATTR:
 		var ferito: bool = G["inf"][a]
-		var v = motore.attr(g, a)
-		var b := _pan(p, tx + i * aw, ay, aw - 4, fs * 2.2, Color(0.5, 0.1, 0.1) if ferito else Color(0.16, 0.18, 0.23), Color(0, 0, 0, 0), 0, 6)
-		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_et(b, {"comando": "COM", "forza": "FOR", "velocita": "VEL"}[a], fs - 5, GRIGIO, 0, 0, aw - 4, font_m, true, false)
-		_et(b, str(v) + ("" if not ferito else " (%d)" % motore.base(g, a)), fs + 1, CREMA, 0, fs * 0.75, aw - 4, font_m, true, false)
+		if ferito:
+			_pan(p, 7 + i * cw + 1, ry - 1, cw - 2, r + 2, Color(0.55, 0.08, 0.06), Color(1, 0.35, 0.25), 1, 5).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_dato(p, a, str(motore.attr(g, a)), 7 + i * cw, ry, cw, r, BIANCO)
 		i += 1
-	var ry := ay + fs * 2.4
-	var righe := [
-		"Opliti %d (riserva %d)" % [motore.sul_tabellone(g), motore.riserva(g)],
-		"Sacerdoti %d  Carte %d" % [int(G["sac"]), G["mano"].size() if not G.has("nmano") else int(G["nmano"])],
-		"Regioni %d  Terre %d" % [motore.regioni_di(g).size(), motore.terre_di(g).size()],
-		"Templi %d/%d  Mostri %d/3" % [motore.templi_di(g), motore.soglia_templi(), G["trofei"].size()],
-	]
-	for t in righe:
-		if ry + fs * 1.3 > h - 4:
-			break
-		_et(p, t, fs - 4, CREMA, tx, ry, tw, font_b, false, false)
-		ry += fs * 1.15
-	# gloria, artefatti, benedizioni: piccoli segni in basso
-	var iy := maxf(ry + 2, fh + 8)
-	if iy + 26 < h:
-		var ix := 6.0
-		for t in G["glorie"]:
-			_img(p, "segnalini/gloria_" + t, ix, iy, 26, 26)
-			ix += 28
-		for m in G["trofei"]:
-			_img(p, "mostri/" + m, ix, iy - 4, 30, 30)
-			ix += 30
-		var extra := "%d art. / %d bened." % [G["art"].size(), G["ben"].size()]
-		if int(G.get("ori", 0)) > 0:
-			extra += " / %d oricalco" % int(G["ori"])
-		if int(G.get("mele", 0)) > 0:
-			extra += " / %d mele" % int(G["mele"])
-		if motore.X.has("inferi"):
-			extra += " / inferi %d" % int(motore.X["inferi"].get(g, 0))
-		if not G.get("pot", []).is_empty():
-			extra += " / %d potenz." % G["pot"].size()
-		if G["impresa"].size() > 0:
-			extra = "Impresa: %s (%d)" % [Dati.IMPRESE[G["impresa"]["id"]]["n"], int(G["impresa"]["gr"]) + 1]
-		_et(p, extra, fs - 5, ORO, ix + 4, iy + 2, w - ix - 10, font_b, false, false)
-	# azioni speciali usate
+	ry += r + 5
+	# riga 2: a che punto è verso la vittoria (terre, templi, mostri); oro = manca uno solo
+	_pan(p, 9, ry - 2, w - 18, r + 4, Color(0.86, 0.7, 0.36, 0.13), Color(0.86, 0.7, 0.36, 0.4), 1, 5).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	i = 0
+	for v in [["terra", motore.terre_di(g).size(), motore.soglia_terre()], ["tempio", motore.templi_di(g), motore.soglia_templi()], ["mostro", G["trofei"].size(), 3]]:
+		var vicino: bool = int(v[1]) >= int(v[2]) - 1 and int(v[1]) > 0
+		_dato(p, v[0], "%d/%d" % [v[1], v[2]], 7 + i * cw, ry, cw, r, ORO2 if vicino else CREMA, ORO)
+		i += 1
+	ry += r + 6
+	# riga 3: opliti sulla mappa e in riserva, sacerdoti, carte
+	var mano: int = G["mano"].size() if not G.has("nmano") else int(G["nmano"])
+	_dato(p, "oplita", "%d+%d" % [motore.sul_tabellone(g), motore.riserva(g)], 7, ry, cw * 1.24, r)
+	_dato(p, "sacerdote", str(int(G["sac"])), 7 + cw * 1.24, ry, cw * 0.88, r)
+	_dato(p, "carta", str(mano), 7 + cw * 2.12, ry, cw * 0.88, r)
+	ry += r + 5
+	if righe < 4:
+		return
+	# riga 4: gloria, impresa in corso, artefatti, benedizioni
+	var ix := 9.0
+	for t in G["glorie"]:
+		_img(p, "segnalini/gloria_" + t, ix, ry - 1, r + 2, r + 2)
+		ix += r + 3
+	var extra := []
+	if G["impresa"].size() > 0:
+		extra.append("%s (%d)" % [Dati.IMPRESE[G["impresa"]["id"]]["n"], int(G["impresa"]["gr"]) + 1])
+	if G["art"].size() > 0:
+		extra.append("%d artefatt%s" % [G["art"].size(), "o" if G["art"].size() == 1 else "i"])
+	if G["ben"].size() > 0:
+		extra.append("%d benedizion%s" % [G["ben"].size(), "e" if G["ben"].size() == 1 else "i"])
+	if int(G.get("ori", 0)) > 0:
+		extra.append("%d oricalco" % int(G["ori"]))
+	if int(G.get("mele", 0)) > 0:
+		extra.append("%d mele" % int(G["mele"]))
+	if motore.X.has("inferi"):
+		extra.append("inferi %d" % int(motore.X["inferi"].get(g, 0)))
+	if not G.get("pot", []).is_empty():
+		extra.append("%d potenz." % G["pot"].size())
+	_et(p, ", ".join(extra), 13, ORO2, ix + 2, ry + (r - 18) / 2, w - ix - 12, font_b, false, false)
 
-# ------------------------------------------------------------------ colonna a destra
-func _pannello_destro(x: float, y: float, w: float, h: float) -> void:
-	_pan(radice, x, y, w, h, Color(0.07, 0.08, 0.11), Color(0, 0, 0, 0), 0, 0)
+# ------------------------------------------------------------------ sopra la mappa: mostri e dei, sempre a portata
+
+func _pannello_destro() -> void:
 	var d := domanda_attiva()
-	var info_h := clampf(h * 0.36, 240.0, 370.0)
-	var qh := h - info_h - 10
-	var qy := y + 6
+	var r := RD.grow(-4)
+	consiglio_ora = null
 	if consigli and not d.is_empty() and _mia(d) and not ospite:
-		var ch := clampf(qh * 0.34, 120.0, 260.0)
-		_consigliere(x + 6, qy, w - 12, ch, d)
-		qy += ch + 8
-		qh -= ch + 8
-	_domanda_pannello(x + 6, qy, w - 12, qh, d)
-	_info(x + 6, y + h - info_h - 4, w - 12, info_h)
-
-func _info(x: float, y: float, w: float, h: float) -> void:
-	var p := _pan(radice, x, y, w, h, Color(0.09, 0.1, 0.13), ORO.darkened(0.6), 1, 10)
-	# i mostri sulla mappa: tocca per vedere la plancia, le ferite e le evoluzioni
-	_et(p, "Mostri", 17, Color(0.85, 0.6, 1.0), 8, 2, 80, font_m)
-	var mm = motore.mostri_in_gioco()
-	var ms := minf(54.0, (w - 90) / maxf(1, mm.size()) - 4)
-	var i := 0
-	for m in mm:
-		var mk: String = m
-		var bx := 86 + i * (ms + 4)
-		var b := _pan(p, bx, 2, ms, ms, Color(0.16, 0.12, 0.2), Color(0.6, 0.35, 0.8), 2, 8)
-		b.gui_input.connect(func(e):
-			if _tocco(e):
-				mostro_dett = mk
-				sporco = true)
-		_img(b, "mostri/" + m, 2, 2, ms - 4, ms - 4)
-		var fatte := 0
-		for f in motore.MO[m]["ferite"]:
-			if int(f[2]) >= 0:
-				fatte += 1
-		_et(b, "%d/%d" % [fatte, motore.MO[m]["ferite"].size()], 12, CREMA, 0, ms - 17, ms - 3, font_m, true, false)
-		i += 1
-	if mm.is_empty():
-		_et(p, "nessun mostro sulla mappa", 15, GRIGIO, 90, 6, w - 100)
-	var y0 := 2 + 54 + 4
-	_et(p, "Imprese", 17, ORO2, 8, y0, w * 0.6, font_m)
-	var rw = motore.rw()
-	var cw := _carta_dim((w * 0.6 - 20) / 3.0, (h - y0) * (0.33 if rw else 0.5))
-	# la carta Tempio di questa partita (quali templi danno la Scelta di Benedizioni, premio dell'Oracolo)
-	var tx0 := 8 + 3 * (cw.x + 4) + 6
-	var tw := w - tx0 - 8
-	_et(p, "Templi %d/%d" % [motore.templi_fatti, motore.max_templi], 17, Color(1, 0.92, 0.6), tx0, y0, tw, font_m, false, false)
-	if not motore.carta_tempio.is_empty():
-		var ct: String = "tempio_" + str(motore.carta_tempio["id"])
-		var th := minf(cw.y, tw * 496.0 / 693.0)
-		_img(p, "carte/" + ct, tx0, y0 + 24, tw, th, func():
-			zoom_carta = ct
-			sporco = true)
-	i = 0
-	for q in motore.slot_imprese:
-		var qq: String = q
-		_img(p, "carte/" + q, 8 + i * (cw.x + 4), y0 + 24, cw.x, cw.y, func():
-			zoom_carta = qq
-			sporco = true)
-		i += 1
-	if motore.slot_imprese.is_empty():
-		_et(p, "nessuna impresa sul tabellone", 15, GRIGIO, 8, y0 + 28, w - 16)
-	var my := y0 + 24 + cw.y + 6
-	if rw:
-		# carte scoperte: eventi, combattimento, artefatti neutrali (più le imprese segrete ancora nel mazzo)
-		if not motore.mazzo_q.is_empty():
-			_et(p, "+%d coperte" % motore.mazzo_q.size(), 14, GRIGIO, 84, y0 + 3, 110, font_b, false, false)
-		_et(p, "Scoperte", 17, AZZURRO, 8, my, w - 16, font_m, false, false)
-		var mod := _carte_moduli()
-		if not mod.is_empty():
-			_btn(p, "Carte dei moduli (%d)" % mod.size(), 14, w - 190, my - 2, 182, 24, func():
-				mostra_moduli = true
-				sporco = true, true, PIETRA2, font_m)
-		var sc := []
-		for e in motore.ev_scoperti:
-			sc.append(e)
-		for c in motore.scop_c:
-			sc.append(c)
-		for a in motore.scop_art:
-			sc.append(a)
-		var sw := minf((w - 16) / 6.0 - 4, (h - my - 24) * 0.42 * 496.0 / 693.0)
-		var sh := sw * 693.0 / 496.0
-		var k := 0
-		for c in sc:
-			var cc: String = c
-			_img(p, "carte/" + c, 8 + k * (sw + 4), my + 22, sw, sh, func():
-				zoom_carta = cc
-				sporco = true)
-			k += 1
-		my += 22 + sh + 6
-	# i monumenti: fino a 4 in una riga con il potere, di più in due righe con solo nome e livello (toccando si legge tutto)
-	var nm: int = motore.MON.size()
-	var due := nm > 4
-	var per_riga: int = ceili(nm / 2.0) if due else maxi(3, nm)
-	var mw := (w - 16) / float(per_riga)
-	var mh := (h - my - 8) / (2.0 if due else 1.0)
-	i = 0
-	for m in motore.MON.keys():
-		var liv := int(motore.MON[m]["liv"])
-		var bx := 8 + (i % per_riga) * mw
-		var b := _pan(p, bx, my + (i / per_riga) * mh, mw - 6, mh - (4 if due else 0), Color(0.13, 0.14, 0.18), Color(Dati.MONUMENTI[m]["colore"]), 2, 8)
-		b.gui_input.connect(func(e):
-			if _tocco(e):
-				mostra_dei = true
-				sporco = true)
-		var att: bool = Dati.MONUMENTI[m].get("attivo", false)
-		if due:
-			_et(b, Dati.MONUMENTI[m]["n"], 14, CREMA, 0, 1, mw - 6, font_m, true, false)
-			_et(b, "attivo" if att else "%d/5" % liv, 13, GRIGIO, 0, 17, mw - 6, font_b, true, false)
+		if r.size.x > r.size.y * 1.3:
+			var cw := r.size.x * 0.36
+			_consigliere(r.position.x, r.position.y, cw, r.size.y, d)
+			r = Rect2(r.position.x + cw + 6, r.position.y, r.size.x - cw - 6, r.size.y)
 		else:
-			var tit := "%s %d/5" % [Dati.MONUMENTI[m]["n"], liv] if not att else str(Dati.MONUMENTI[m]["n"])
-			_et(b, tit, 15 if nm <= 3 and str(Dati.MONUMENTI[m]["n"]).length() <= 6 else 12, CREMA, 0, 3, mw - 6, font_m, true, false)
-			var pot: String = Dati.MONUMENTI[m]["poteri"][liv - 1] if liv > 1 else ("Solo +1 all'attributo." if nm <= 3 else "Solo +1")
-			if att and pot.length() > 60:
-				pot = "Attivo: tocca per leggere il potere."
-			var rp := _rtl_adatta(b, "[center]" + pot + "[/center]", 13, 4, 22, mw - 14, mh - 26, GRIGIO, 9)
-			rp.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		i += 1
+			var ch := clampf(r.size.y * 0.27, 128.0, 220.0)
+			_consigliere(r.position.x, r.position.y, r.size.x, ch, d)
+			r = Rect2(r.position.x, r.position.y + ch + 6, r.size.x, r.size.y - ch - 6)
+	_domanda_pannello(r.position.x, r.position.y, r.size.x, r.size.y, d)
 
-## tutti i monumenti con i poteri di ogni livello
 func _dei_dettaglio(w: float, h: float) -> void:
-	var p := _pan(radice, 0, 0, w, h, Color(0.02, 0.03, 0.05, 0.96), Color(0, 0, 0, 0), 0, 0)
-	p.gui_input.connect(func(e):
-		if _tocco(e):
-			mostra_dei = false
-			sporco = true)
-	_titolo(p, "I monumenti", 36, 0, 10, w)
+	var p := _velo(w, h, func(): mostra_dei = false)
+	_titolo(p, "I monumenti", 36, 70, 14, w - 140)
 	var nm: int = motore.MON.size()
 	var col: int = (4 if nm > 4 else nm) if w >= h else (2 if nm > 3 else 1)
 	var righe := ceili(nm / float(col))
 	var cw := (w - 24) / col
-	var ch := (h - 76) / righe
+	var ch := (h - 86) / righe
 	var i := 0
 	for m in motore.MON.keys():
 		var liv := int(motore.MON[m]["liv"])
 		var D: Dictionary = Dati.MONUMENTI[m]
-		var b := _pan(p, 12 + (i % col) * cw, 66 + (i / col) * ch, cw - 10, ch - 10, Color(0.1, 0.11, 0.15), Color(D["colore"]), 2, 10)
+		var b := _cornice(p, 12 + (i % col) * cw, 76 + (i / col) * ch, cw - 10, ch - 10, Color(D["colore"]))
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_et(b, D["n"], 24, ORO2, 0, 6, cw - 10, font_m, true, false)
+		# la statua com'è adesso, sullo sfondo del riquadro
+		var im := "monumenti/%s_%d" % [m, clampi(liv, 1, 5)]
+		var alto := ch > 520.0            # se c'è posto la statua sta sotto il testo, in piena luce; altrimenti dietro, in ombra
+		var sw := cw - 60 if alto else minf(cw * 0.42, 230.0)
+		var sh := ch - 400 if alto else ch - 60
+		var st := _img(b, im if _tex(im) else "monumenti/%s_5" % m, 25.0 if alto else cw - 20 - sw, ch - 38 - sh, sw, sh)
+		st.modulate = Color(Color.WHITE.lerp(_vivo(Color(D["colore"])), 0.3), 1.0 if alto else 0.35)
+		_targhetta(b, "%s  %s" % [D["n"], "attivo" if D.get("attivo", false) else "%d/5" % liv], 26, 24, 22, cw - 58, 40, Color(D["colore"]))
 		var t := []
 		if m == "atlante" and motore.opzione("all_in"):
 			t.append("Fuori dal tabellone, dà solo mele d'oro: manda opliti dai porti e dalla Messenia; al Costruisci Monumento chi ha più sacerdoti da lui prende una mela in più.")
@@ -1142,124 +1192,140 @@ func _dei_dettaglio(w: float, h: float) -> void:
 			conta[int(g)] = conta.get(int(g), 0) + 1
 		for g in conta:
 			t.append("Sacerdoti di %s: %d" % [motore.chi(g), conta[g]])
-		var rt := _rtl_adatta(b, "\n".join(t), 19, 12, 40, cw - 34, ch - 60, CREMA, 11)
+		var rt := _rtl_adatta(b, "\n".join(t), 19, 28, 72, cw - 66, (290.0 if ch > 520.0 else ch - 110), CREMA, 11)
 		rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		i += 1
 
 func _consigliere(x: float, y: float, w: float, h: float, d: Dictionary) -> void:
-	var p := _pan(radice, x, y, w, h, Color(0.06, 0.16, 0.19), AZZURRO.darkened(0.3), 2, 10)
-	_et(p, "Il Consigliere", 17, AZZURRO, 10, 4, w - 20, font_m, false, false)
+	var p := _quadro(radice, x, y, w, h, AZZURRO, 0.8)
+	_ico(p, "consiglio", 12, 9, 22, AZZURRO)
+	_et(p, "Il Consigliere", 21, AZZURRO, 40, 8, w - 50, font_c, false, false)
 	var t := Guida.spiega(motore, d)
-	var bb := t
-	if d.get("tipo", "") == "turno" and ia.simulazioni > 0 and not ospite:
+	if d.get("tipo", "") == "turno" and motore.giro > 1 and t.contains("\nAi tuoi obiettivi"):
+		t = t.substr(t.find("\nAi tuoi obiettivi") + 1)      # le regole del turno si spiegano nel primo giro, poi basta il punto della situazione
+	if d.get("tipo", "") == "turno" and ia.simulazioni > 0:
 		ia.pensa_consiglio(int(d["g"]), d["id"], func(): sporco = true)
 		if ia.pensa(int(d["g"])):
-			_rtl_adatta(p, bb + "\n[color=#ffe08a]Sto provando le mosse possibili...[/color]", 17, 10, 28, w - 20, h - 34)
+			_rtl_adatta(p, "[color=#ffe08a]Sto provando le mosse possibili...[/color]\n" + t, 17, 14, 38, w - 28, h - 50)
 			return
 	var fatte: Dictionary = ia.piano.get(int(d["g"]), {}).get("fatte", {}).duplicate()
 	var sug = ia.decidi(int(d["g"]), d)
 	if ia.piano.has(int(d["g"])):
 		ia.piano[int(d["g"])]["fatte"] = fatte        # è solo un consiglio: non conta come mossa fatta
 	var st := Guida.descrivi(motore, d, sug)
-	if st != "":
-		bb += "\n[color=#ffe08a]Consiglio: %s[/color]" % st
-	var bh := 40.0 if st != "" else 0.0
-	_rtl_adatta(p, bb, 17, 10, 28, w - 20, h - 34 - bh)
-	if st != "":
-		_btn(p, "Fai come consiglia", 16, w - 210, h - 44, 200, 38, func(): rispondi(sug), true, Color(0.12, 0.3, 0.34))
+	if st == "":
+		_rtl_adatta(p, t, 17, 14, 38, w - 28, h - 50)
+		return
+	consiglio_ora = sug
+	_rtl_adatta(p, t, 17, 14, 36, w - 28, h - 92)
+	var bw := 104.0
+	_rtl_adatta(p, "[color=#ffe08a][b]%s[/b][/color]" % st, 17, 14, h - 50, w - bw - 34, 42)
+	_btn(p, "Fai così", 17, w - bw - 10, h - 52, bw, 42, func(): rispondi(sug), true, AZZURRO)
 
-# ------------------------------------------------------------------ la domanda in corso
+## il consiglio coincide con questa risposta?
+
 func _domanda_pannello(x: float, y: float, w: float, h: float, d: Dictionary) -> void:
-	var p := _pan(radice, x, y, w, h, Color(0.1, 0.11, 0.15), ORO.darkened(0.3), 2, 10)
 	if d.is_empty() or not _mia(d):
-		var chi := ""
+		var g := -1
 		if not d.is_empty():
-			chi = motore.nome(int(d["g"]))
+			g = int(d["g"])
 		else:
 			for id in motore.aperte:
-				chi = motore.nome(int(motore.aperte[id]["g"]))
+				g = int(motore.aperte[id]["g"])
 				break
-		_et(p, "Attendi..." if chi == "" else "Sta decidendo %s..." % chi, 22, ORO2, 12, 12, w - 24, font_m)
-		var righe := []
-		for r in diario.slice(maxi(0, diario.size() - 40)):
-			righe.append(("[color=#ffe08a]%s[/color]" if r[1] in ["turno", "titolo"] else "%s") % r[0])
-		var rt := _rtl(p, "\n".join(righe), 16, 12, 50, w - 24, h - 60)
-		rt.scroll_active = true
-		rt.scroll_following = true
-		rt.get_v_scroll_bar().modulate = Color(1, 1, 1, 0)
-		rt.get_v_scroll_bar().mouse_filter = Control.MOUSE_FILTER_IGNORE
+		var c: Color = Dati.COLORI.get(motore.G[g if g >= 0 else motore.turno_di]["colore"], ACCIAIO)
+		var q := _cornice(radice, x, y, w, h, c)
+		_targhetta(q, "Diario" if g < 0 else "Decide %s" % motore.chi(g), 23, 26, 22, w - 52, 36, c)
+		_righe_diario(q, 26, 66, w - 52, h - 90)
 		return
+	var col: Color = Dati.COLORI.get(motore.G[int(d["g"])]["colore"], ORO)
+	var p := _cornice(radice, x, y, w, h, col)
 	var tipo: String = d.get("tipo", "")
-	var tfs := 19
-	if tipo != "turno":
-		_rtl_adatta(p, "[b]%s[/b]" % d.get("t", ""), tfs, 10, 8, w - 20, 84)
-	var yy := 96.0
-	var ah := h - yy - 8
+	var ix := 24.0
+	var iw := w - 48
+	if tipo == "turno":
+		_q_turno(p, ix, 20, iw, h - 40, d)
+		return
+	var th := clampf(h * 0.2, 52.0, 84.0)
+	_rtl_adatta(p, "[b]%s[/b]" % d.get("t", ""), 21, ix, 22, iw, th)
+	var yy := 22 + th + 6
+	var ah := h - yy - 22
 	match tipo:
-		"turno":
-			_q_turno(p, 8, 8, w - 16, h - 16, d)
 		"scelta":
 			if d.get("carte", false) or d.get("cosa", "") == "eroe":
-				_et(p, "Tocca la tua scelta al centro dello schermo.", 18, GRIGIO, 10, yy, w - 20)
+				_et(p, "Tocca la tua scelta sopra la mappa.", 18, GRIGIO, ix, yy, iw)
 			else:
-				_q_scelta(p, 8, yy, w - 16, ah, d)
+				_q_scelta(p, ix, yy, iw, ah, d)
 		"regione":
-			_q_regione(p, 8, yy, w - 16, ah, d)
+			_q_regione(p, ix, yy, iw, ah, d)
 		"numero":
-			_q_numero(p, 8, yy, w - 16, ah, d)
+			_q_numero(p, ix, yy, iw, ah, d)
 		"carte":
-			_q_carte(p, 8, yy, w - 16, ah, d)
+			_q_carte(p, ix, yy, iw, ah, d)
 		"mossa_opliti":
-			_q_mossa(p, 8, yy, w - 16, ah, d)
+			_q_mossa(p, ix, yy, iw, ah, d)
 		"battaglia", "sfida_gioca":
-			_q_battaglia(p, 8, yy, w - 16, ah, d)
+			_q_battaglia(p, ix, yy, iw, ah, d)
 		"caccia":
-			_q_caccia(p, 8, yy, w - 16, ah, d)
+			_q_caccia(p, ix, yy, iw, ah, d)
 		"difesa":
-			_q_difesa(p, 8, yy, w - 16, ah, d)
+			_q_difesa(p, ix, yy, iw, ah, d)
+
+## le ultime righe del diario che entrano nello spazio (le più recenti in basso)
 
 func _q_scelta(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var opz: Array = d["opz"]
 	var n := opz.size()
-	var bh := clampf((h - 6 * n) / maxf(1, n), 40.0, 78.0)
-	for o in opz:
+	var con_d := opz.any(func(o): return str(o.get("d", "")) != "")
+	var col := 1
+	if n > 6 or (w > 480 and n > 3):
+		col = 2
+	var righe := ceili(n / float(col))
+	var bh := clampf(h / maxf(1, righe) - 6, 34.0, 96.0 if con_d else 58.0)
+	var bw := (w - (col - 1) * 6) / col
+	for i in n:
+		var o: Dictionary = opz[i]
 		var k = o["k"]
-		var t: String = o["n"]
-		if o.has("d") and str(o["d"]) != "":
-			t += "\n" + str(o["d"])
-		var fs := 18 if not o.has("d") else 15
-		var col := Color(0.35, 0.12, 0.1) if k == "no" else PIETRA2
+		var c := ROSSO.darkened(0.1) if str(k) in ["no", "rifiuta"] else PIETRA2
 		if Dati.COLORI.has(str(k)):
-			col = Color(Dati.COLORI[str(k)]).darkened(0.35)
-		_btn(p, t, fs, x, y, w, bh, func(): rispondi(k), true, col)
-		y += bh + 6
+			c = Color(Dati.COLORI[str(k)])
+		var ic: String = {"guarisci": "preparazione", "carta": "carta", "recluta": "oplita", "si": "si", "no": "chiudi"}.get(str(k), "")
+		_tessera(p, ic, str(o["n"]), str(o.get("d", "")), x + (i % col) * (bw + 6), y + (i / col) * (bh + 6), bw, bh, c, func(): rispondi(k), true, _consigliato(k))
 
 func _q_numero(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var mn := int(d.get("min", 0))
 	var mx := int(d.get("max", 1))
 	var n := mx - mn + 1
 	var col := mini(5, n)
-	var bw := (w - (col - 1) * 6) / col
+	var bw := minf((w - (col - 1) * 6) / col, 130.0)
+	var bh := clampf(h / ceilf(n / float(col)) - 6, 40.0, 70.0)
 	for v in range(mn, mx + 1):
 		var i := v - mn
 		var vv := v
-		_btn(p, str(v), 26, x + (i % col) * (bw + 6), y + (i / col) * 66, bw, 60, func(): rispondi(vv))
+		_tessera(p, "", str(v), "", x + (i % col) * (bw + 6), y + (i / col) * (bh + 6), bw, bh, ORO if v == mx else PIETRA2, func(): rispondi(vv), true, _consigliato(vv))
 
 func _q_regione(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
-	_et(p, "Tocca la regione o sceglila qui:", 15, GRIGIO, x, y, w, font_b, false, false)
-	y += 30
+	_et(p, "Tocca la regione sulla mappa, oppure:", 16, GRIGIO, x, y, w, font_b, false, false)
+	y += 26
+	h -= 26
 	var regs: Array = d["regioni"].duplicate()
 	regs.sort_custom(func(a, b): return Dati.nome(a) < Dati.nome(b))
-	var col := 2 if regs.size() > 6 else 1
-	var righe := ceili(regs.size() / float(col))
 	var extra := 52.0 if d.get("annulla", false) else 0.0
-	var bh := clampf((h - 50 - extra) / maxf(1, righe) - 5, 26.0, 52.0)
+	var col := 1 if regs.size() <= 5 and w < 480 else (2 if w < 480 else 3)
+	var righe := ceili(regs.size() / float(col))
+	while (h - extra) / maxf(1, righe) < 32.0 and col < 4:
+		col += 1
+		righe = ceili(regs.size() / float(col))
+	var bh := clampf((h - extra) / maxf(1, righe) - 5, 24.0, 52.0)
 	var bw := (w - (col - 1) * 6) / col
 	for i in regs.size():
 		var r: String = regs[i]
-		_btn(p, Dati.nome(r), 15 if bh < 36 else 18, x + (i % col) * (bw + 6), y + (i / col) * (bh + 5), bw, bh, func(): rispondi(r))
+		var c: Color = PIETRA2
+		if Dati.REGIONI[r].has("terra") and Dati.TERRE.has(Dati.REGIONI[r]["terra"]):
+			c = Color(Dati.TERRE[Dati.REGIONI[r]["terra"]].get("colore", "#8899aa"))
+		_tessera(p, "", Dati.nome(r), "", x + (i % col) * (bw + 6), y + (i / col) * (bh + 5), bw, bh, c, func(): rispondi(r), true, _consigliato(r))
 	if d.get("annulla", false):
-		_btn(p, "Annulla / resta qui", 17, x, p.size.y - 54, w, 44, func(): rispondi(""), true, Color(0.35, 0.12, 0.1))
+		_btn(p, "Annulla / resta qui", 18, x, y + h - 48, w, 46, func(): rispondi(""), true, ROSSO, null, "chiudi")
 
 func _regione_cliccata(r: String) -> void:
 	var d := domanda_attiva()
@@ -1291,24 +1357,23 @@ func _regione_cliccata(r: String) -> void:
 
 func _q_mossa(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var mosse: Array = d["mosse"]
+	var giu := y + h
 	if not sel.has("da"):
-		_et(p, "1. Tocca sulla mappa la regione da cui partono gli opliti (evidenziate).", 16, GRIGIO, x, y, w)
-		y += 50
+		_targhetta(p, "1. Da dove partono?", 20, x, y, w, 30, ORO)
+		y += 36
 		var fonti := []
 		for m in mosse:
 			if not fonti.has(m["da"]):
 				fonti.append(m["da"])
 		var bw := (w - 6) / 2.0
-		var bh := clampf((h - 120) / ceilf(fonti.size() / 2.0) - 5, 30.0, 48.0)
+		var bh := clampf((giu - 56 - y) / ceilf(fonti.size() / 2.0) - 5, 26.0, 50.0)
 		for i in fonti.size():
 			var r: String = fonti[i]
-			_btn(p, "%s (%d)" % [Dati.nome(r), motore.op(r, int(d["g"]))], 16, x + (i % 2) * (bw + 6), y + (i / 2) * (bh + 5), bw, bh, func():
+			_tessera(p, "oplita", "%s (%d)" % [Dati.nome(r), motore.op(r, int(d["g"]))], "", x + (i % 2) * (bw + 6), y + (i / 2) * (bh + 5), bw, bh, PIETRA2, func():
 				sel = {"da": r}
-				sporco = true)
+				sporco = true, true, consiglio_ora is Dictionary and str(consiglio_ora.get("da", "")) == r)
 	else:
 		var da: String = sel["da"]
-		_et(p, "Da %s. 2. Tocca la regione di arrivo:" % Dati.nome(da), 16, AZZURRO, x, y, w)
-		y += 30
 		var dest := mosse.filter(func(m): return m["da"] == da)
 		if sel.has("a"):
 			var m := {}
@@ -1316,70 +1381,82 @@ func _q_mossa(p: Control, x: float, y: float, w: float, h: float, d: Dictionary)
 				if x2["a"] == sel["a"]:
 					m = x2
 			var mx := mini(int(m.get("max", 1)), int(d["budget"]))
-			_et(p, "Verso %s: quanti opliti?" % Dati.nome(sel["a"]), 18, ORO2, x, y, w, font_m)
-			y += 34
+			_targhetta(p, "3. Quanti? %s - %s" % [Dati.nome(da), Dati.nome(sel["a"])], 20, x, y, w, 30, ORO)
+			y += 38
 			var col := mini(5, mx)
 			var bw := (w - (col - 1) * 6) / col
+			var bh := clampf((giu - 104 - y) / ceilf(mx / float(col)) - 6, 34.0, 62.0)
 			for v in range(1, mx + 1):
 				var vv := v
-				_btn(p, str(v), 24, x + ((v - 1) % col) * (bw + 6), y + ((v - 1) / col) * 60, bw, 54, func():
+				_tessera(p, "", str(v), "", x + ((v - 1) % col) * (bw + 6), y + ((v - 1) / col) * (bh + 6), bw, bh, ORO if v == mx else PIETRA2, func():
 					rispondi({"da": da, "a": sel["a"], "n": vv}))
-			y += ceili(mx / float(col)) * 60 + 6
 		else:
+			_targhetta(p, "2. Da %s verso dove?" % Dati.nome(da), 20, x, y, w, 30, ORO)
+			y += 36
 			var bw := (w - 6) / 2.0
-			var i := 0
-			for m in dest:
-				var a: String = m["a"]
-				var t := Dati.nome(a) if Dati.REGIONI.has(a) else ("Entra in città (fortifica)" if a == "fortezza" else "Esci dalla città")
-				if Dati.REGIONI.has(a) and not motore.altri_in(a, int(d["g"])).is_empty():
-					t += " - battaglia"
-				_btn(p, t, 14, x + (i % 2) * (bw + 6), y + (i / 2) * 42, bw, 38, func():
-					if Dati.REGIONI.has(a):
+			var bh := clampf((giu - 104 - y) / ceilf(dest.size() / 2.0) - 5, 26.0, 50.0)
+			for i in dest.size():
+				var a: String = dest[i]["a"]
+				var reg := Dati.REGIONI.has(a)
+				var lotta: bool = reg and not motore.altri_in(a, int(d["g"])).is_empty()
+				var t := Dati.nome(a) if reg else ("Entra in città" if a == "fortezza" else "Esci dalla città")
+				_tessera(p, "sfida" if lotta else ("" if reg else "citta"), t, "", x + (i % 2) * (bw + 6), y + (i / 2) * (bh + 5), bw, bh, ROSSO if lotta else PIETRA2, func():
+					if reg:
 						sel["a"] = a
 						sporco = true
 					else:
 						rispondi({"da": da, "a": a, "n": 1}))
-				i += 1
-			y += ceili(i / 2.0) * 42 + 6
-		_btn(p, "Cambia regione di partenza", 15, x, p.size.y - 104, w, 42, func():
+		_btn(p, "Cambia partenza", 17, x, giu - 98, w, 44, func():
 			sel = {}
-			sporco = true)
-	_btn(p, "Fine movimento", 18, x, p.size.y - 54, w, 46, func(): rispondi({"fine": true}), true, Color(0.35, 0.12, 0.1))
+			sporco = true, true, PIETRA2, null, "indietro")
+	_btn(p, "Fine movimento", 19, x, giu - 48, w, 46, func(): rispondi({"fine": true}), true, ROSSO, null, "si")
 
 func _q_carte(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var scelte: Array = sel.get("carte", [])
 	var mn := int(d.get("min", 0))
 	var mx := int(d.get("max", 1))
-	_et(p, "Tocca le carte nella tua mano (in basso). Scelte: %d (da %d a %d)." % [scelte.size(), mn, mx], 17, GRIGIO, x, y, w)
-	_btn(p, "Conferma", 22, x, p.size.y - 60, w, 50, func(): rispondi(scelte.duplicate()), scelte.size() >= mn and scelte.size() <= mx, ROSSO)
+	_et(p, "Tocca le carte nella tua mano.", 18, CREMA, x, y, w)
+	_et(p, "%d scelte (%s)" % [scelte.size(), ("da %d a %d" % [mn, mx]) if mn != mx else "servono %d" % mn], 26, ORO2, x, y + 28, w, font_c, false, false)
+	_btn(p, "Conferma", 22, x, y + h - 58, w, 56, func(): rispondi(scelte.duplicate()), scelte.size() >= mn and scelte.size() <= mx, Color(0.25, 0.75, 0.45), null, "si")
 
 func _q_battaglia(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	if d.get("tipo", "") == "sfida_gioca":
-		_et(p, "Tocca una carta della mano per giocarla: nella Sfida conta solo il suo valore. Ognuno deve giocarne almeno una e non più della sua Velocità.", 16, GRIGIO, x, y, w)
+		_rtl_adatta(p, "Tocca una carta della mano per giocarla: nella Sfida conta solo il suo valore. Ognuno deve giocarne almeno una e non più della sua Velocità.", 18, x, y, w, h - 70)
 	else:
-		_et(p, "Tocca una carta della mano per giocarla (quelle illuminate). Il difensore gioca per primo; chi passa non gioca più.", 16, GRIGIO, x, y, w)
-	_btn(p, "PASSO", 26, x, p.size.y - 64, w, 54, func(): rispondi("passo"), not d.get("obbligo", false), Color(0.35, 0.12, 0.1))
+		_rtl_adatta(p, "Tocca una carta [b]illuminata[/b] della mano per giocarla. Il difensore gioca per primo; chi passa non gioca più. In parità vince il difensore.", 18, x, y, w, h - 70)
+	_btn(p, "Passo", 26, x, y + h - 58, w, 56, func(): rispondi("passo"), not d.get("obbligo", false), ROSSO)
 
 func _q_caccia(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var colpi: Array = d["colpi"]
-	_et(p, "Tocca una carta della mano per colpire con quell'arma, oppure scegli un colpo:", 15, GRIGIO, x, y, w)
-	y += 44
-	var bh := clampf((h - 120) / maxf(1, colpi.size()) - 4, 26.0, 44.0)
+	_et(p, "Tocca una carta della mano per colpire, oppure:", 16, GRIGIO, x, y, w, font_b, false, false)
+	y += 26
+	h -= 26
 	var visti := {}
+	var l := []
 	for c in colpi:
 		var chiave := str(c["i"]) + str(c["carte"])
-		if visti.has(chiave):
-			continue
-		visti[chiave] = true
-		var f: Array = motore.MO[d["m"]]["ferite"][int(c["i"])]
-		var pr: String = {"": "", "P": " (premio sacerdote)", "A": " (premio artefatto)"}[f[1]]
-		var cc = c
-		_btn(p, "Ferita %s%s: %s" % [Dati.NOMI_ARMI[f[0]], pr, " + ".join(c["carte"].map(func(k): return Dati.COMBATTIMENTO[k]["nome"]))], 13, x, y, w, bh, func(): rispondi(cc))
-		y += bh + 4
-		if y > p.size.y - 110:
+		if not visti.has(chiave):
+			visti[chiave] = true
+			l.append(c)
+	var col := 2 if l.size() > 5 and w > 480 else 1
+	var bh := clampf((h - 60) / maxf(1, ceilf(l.size() / float(col))) - 4, 30.0, 52.0)
+	var bw := (w - (col - 1) * 6) / col
+	for i in l.size():
+		var by := y + (i / col) * (bh + 4)
+		if by + bh > y + h - 54:
 			break
+		var cc: Dictionary = l[i]
+		var f: Array = motore.MO[d["m"]]["ferite"][int(cc["i"])]
+		var b := _tessera(p, "", " + ".join(cc["carte"].map(func(k): return Dati.COMBATTIMENTO[k]["nome"])), {"": "", "P": "Premio: 1 sacerdote", "A": "Premio: 1 artefatto"}[f[1]], x + (i % col) * (bw + 6), by, bw, bh, {"": ROSSO, "P": Color(0.3, 0.6, 1.0), "A": ORO}[f[1]], func(): rispondi(cc))
+		# l'arma della ferita al posto dell'icona
+		for n in b.get_children():
+			if n is Label or n is RichTextLabel:
+				n.position.x += bh
+				n.size.x -= bh
+				n.custom_minimum_size.x -= bh
+		_img(b, "icone/" + f[0], 8, 6, bh - 12, bh - 12)
 	var t := "Basta: tocca al mostro" if int(d["fatte"]) > 0 else "Non posso ferire (la caccia finisce)"
-	_btn(p, t, 18, x, p.size.y - 58, w, 50, func(): rispondi({"basta": true}), true, Color(0.35, 0.12, 0.1))
+	_btn(p, t, 18, x, y + h - 50, w, 48, func(): rispondi({"basta": true}), true, ROSSO)
 
 func _q_difesa(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var scelte: Array = sel.get("carte", [])
@@ -1390,79 +1467,101 @@ func _q_difesa(p: Control, x: float, y: float, w: float, h: float, d: Dictionary
 	if sch:
 		tot += int(d["vel"])
 	var scudo = scelte.size() == 1 and Dati.COMBATTIMENTO[scelte[0]]["arma"] == "scudo"
-	_et(p, "Tocca le carte per difenderti: totale %d su %d.%s" % [tot, int(d["forza"]), " Lo scudo para tutto ma costa 1 infortunio." if scudo else ""], 17, ORO2 if tot >= int(d["forza"]) or scudo else GRIGIO, x, y, w, font_m)
-	if d.get("schivata", false):
-		var cb := CheckBox.new()
-		cb.text = "Schivata avanzata (+%d)" % int(d["vel"])
-		cb.button_pressed = sch
-		cb.position = Vector2(x, y + 60)
-		cb.toggled.connect(func(v):
-			sel["schivata"] = v
-			sporco = true)
-		p.add_child(cb)
 	var ok = not scelte.is_empty() and (tot >= int(d["forza"]) or scudo)
-	_btn(p, "Mi difendo", 22, x, p.size.y - 116, w, 52, func():
+	_et(p, "Difesa %d su %d" % [tot, int(d["forza"])], 32, Color(0.5, 1, 0.6) if ok else ORO2, x, y, w, font_c, false, false)
+	_et(p, "Lo scudo para tutto ma costa 1 infortunio." if scudo else "Tocca le carte della mano per difenderti.", 16, GRIGIO, x, y + 38, w, font_b, false, false)
+	if d.get("schivata", false):
+		_btn(p, "Schivata avanzata (+%d): %s" % [int(d["vel"]), "sì" if sch else "no"], 17, x, y + 64, w, 40, func():
+			sel["schivata"] = not sch
+			sporco = true, true, Color(0.25, 0.75, 0.45) if sch else PIETRA2, null, "velocita")
+	_btn(p, "Mi difendo", 22, x, y + h - 112, w, 54, func():
 		var r := {"carte": scelte.duplicate()}
 		if sch:
 			r["schivata"] = true
-		rispondi(r), ok, VERDE.darkened(0.3))
-	_btn(p, "Non mi difendo", 20, x, p.size.y - 58, w, 50, func(): rispondi({}), true, Color(0.35, 0.12, 0.1))
+		rispondi(r), ok, Color(0.25, 0.75, 0.45), null, "si")
+	_btn(p, "Non mi difendo", 19, x, y + h - 52, w, 48, func(): rispondi({}), true, ROSSO, null, "chiudi")
+
+const ICO_AZIONI := {"opliti": "oplita", "eroe": "velocita", "impresa": "impresa", "cura": "preparazione", "preghiera": "sacerdote", "talos": "mostro", "sfida": "sfida",
+	"risurrezione": "oplita", "sigilla": "sacerdote", "apri_porta": "sfida", "atlante": "oplita", "aiuto_atlante": "forza", "mela": "preparazione", "rosso2": "mostro"}
+const ICO_SPECIALI := {"preparazione": "preparazione", "caccia": "caccia", "usurpazione": "usurpazione", "tempio": "tempio", "reclutamento": "reclutamento", "marcia": "marcia", "monumento": "monumento"}
+# i colori del regolamento: blu = eserciti, rosso = mostri e caccia, giallo = movimento e controllo delle regioni
+const COL_SPECIALI := {"preparazione": Color(0.55, 0.64, 0.74), "caccia": Color(0.85, 0.2, 0.15), "usurpazione": Color(0.95, 0.75, 0.25), "tempio": Color(0.95, 0.75, 0.25), "reclutamento": Color(0.25, 0.55, 0.95), "marcia": Color(0.25, 0.55, 0.95), "monumento": Color(0.85, 0.2, 0.15)}
+const BREVI := {"preparazione": "Guarisci, pesca, recluta: 2 scelte", "caccia": "Affronta un mostro qui", "usurpazione": "Con la Gloria prendi la regione", "tempio": "Santuario tuo: +1 sacerdote", "reclutamento": "2 opliti per città, 4 a Sparta", "marcia": "Sposta un intero esercito", "monumento": "Chiude il giro: tutti riprendono le azioni, poi mostri ed evento"}
 
 func _q_turno(p: Control, x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var opz: Array = d["opz"]
-	var g := int(d["g"])
 	var gruppi := {"normale": [], "ben": [], "art": [], "carta": [], "speciale": []}
 	for o in opz:
 		gruppi[o["gruppo"]].append(o)
-	var fs := 17
-	_et(p, "Azioni normali (nell'ordine: preghiera, eroe, opliti, sfida)" if motore.rw() else "Azioni normali (in qualsiasi ordine, una volta ciascuna)", 15, ORO2, x, y, w, font_m)
-	y += 26
 	var altre = gruppi["normale"] + gruppi["ben"] + gruppi["carta"]
-	var bw := (w - 6) / 2.0
-	var bh := 44.0
+	var sp: Array = gruppi["speciale"]
+	var largo := w > 480
+	var arte: Array = gruppi["art"]
+	# in orizzontale le due parti stanno affiancate, altrimenti una sopra l'altra
+	var col := 2
+	var wn := w * 0.4 if largo else w
+	var ws := w * 0.6 - 12 if largo else w
+	var rs := ceili((sp.size() - 1) / float(col)) + 1
+	var rn := ceili(altre.size() / float(1 if largo else col))
+	var ha := 0.0
+	if not arte.is_empty():
+		ha = 88.0
+	var bs: float
+	var bn: float
+	if largo:
+		bs = clampf((h - 40) / rs - 6, 30.0, 74.0)
+		bn = clampf((h - 40 - ha) / maxf(1, rn) - 6, 26.0, 56.0)
+	else:
+		var u := (h - 80 - ha) / (rs * 1.15 + rn)
+		bn = clampf(u - 6, 26.0, 52.0)
+		bs = clampf((h - 80 - ha - rn * (bn + 6)) / rs - 6, 30.0, 72.0)
+	_targhetta(p, "1. Azioni normali" + (" (in quest'ordine)" if motore.rw() else ""), 21, x, y, wn, 32, AZZURRO)
+	var yy := y + 38
 	if altre.is_empty():
-		_et(p, "Nessuna azione normale rimasta.", 15, GRIGIO, x, y, w)
-		y += 26
+		_et(p, "Nessuna rimasta: scegli l'azione speciale.", 15, GRIGIO, x + 4, yy, wn - 8, font_b, false, false)
+		yy += 24
+	var cn := 1 if largo else col
+	var bw := (wn - (cn - 1) * 6) / cn
 	for i in altre.size():
 		var o: Dictionary = altre[i]
 		var k: String = o["k"]
-		_btn(p, o["n"], 15, x + (i % 2) * (bw + 6), y + (i / 2) * (bh + 5), bw, bh, func():
-			rispondi({"a": k.get_slice(":", 0), "k": k.get_slice(":", 1)}))
-	y += ceili(altre.size() / 2.0) * (bh + 5) + 4
-	if not gruppi["art"].is_empty():
-		_et(p, "Artefatti carichi", 15, ORO2, x, y, w, font_m)
-		y += 24
-		var aw := minf(78.0, (w - 6 * 4) / 5.0)
+		var v := {"a": k.get_slice(":", 0), "k": k.get_slice(":", 1)}
+		_tessera(p, ICO_AZIONI.get(v["k"], "carta" if v["a"] == "carta" else "gloria") if v["a"] != "normale" or ICO_AZIONI.has(v["k"]) else "gloria", o["n"], "", x + (i % cn) * (bw + 6), yy + (i / cn) * (bn + 6), bw, bn, AZZURRO if v["a"] == "normale" else ORO, func(): rispondi(v), true, _consigliato(v))
+	yy += rn * (bn + 6)
+	# gli artefatti carichi: le carte stesse sono i comandi
+	if not arte.is_empty():
+		var aw := minf(58.0, (wn - 6 * 5) / 6.0)
 		var i := 0
-		for o in gruppi["art"]:
-			var k: String = o["k"]
-			var a := k.get_slice(":", 1)
-			_img(p, "carte/" + a, x + i * (aw + 6), y, aw, aw * 1.5, func():
-				rispondi({"a": "art", "k": a}))
+		for o in arte:
+			var a: String = str(o["k"]).get_slice(":", 1)
+			var im := _img(p, "carte/" + a, x + i * (aw + 6), yy, aw, 82, func(): rispondi({"a": "art", "k": a}))
+			if _consigliato({"a": "art", "k": a}):
+				_nove(im, "neon_p", -6, -6, aw + 12, 94, 24, AZZURRO)
 			i += 1
-		y += aw * 1.5 + 6
-	_et(p, "Azione speciale (una, chiude il turno)", 15, ORO2, x, y, w, font_m)
-	y += 26
-	var sp: Array = gruppi["speciale"]
-	var resto := h - (y - 8) - 4
-	var sh := clampf(resto / ceilf(sp.size() / 2.0) - 5, 34.0, 64.0)
-	for i in sp.size():
-		var o: Dictionary = sp[i]
-		var k: String = o["k"]
+		yy += ha
+	var xs := x
+	if largo:
+		xs = x + wn + 12
+		yy = y
+	else:
+		yy = maxf(yy, y + h - 38 - rs * (bs + 6))
+	_targhetta(p, "2. Azione speciale: chiude il turno", 21, xs, yy, ws, 32, ROSSO)
+	yy += 38
+	bw = (ws - 6) / 2.0
+	var i := 0
+	var tutte := sp.filter(func(o): return not str(o["k"]).ends_with(":monumento")) + sp.filter(func(o): return str(o["k"]).ends_with(":monumento"))
+	for o in tutte:
+		var k: String = str(o["k"]).get_slice(":", 1)
 		var ok := str(o.get("no", "")) == ""
-		var bx := x + (i % 2) * (bw + 6)
-		var by := y + (i / 2) * (sh + 5)
-		var b := _btn(p, "" if not ok else str(o["n"]), 16, bx, by, bw, sh, func():
-			rispondi({"a": "speciale", "k": k.get_slice(":", 1)}), ok, Color(0.42, 0.14, 0.1) if k.ends_with("monumento") else Color(0.18, 0.2, 0.27))
-		if not ok:
-			# azione non disponibile: nome e motivo, piccolo, dentro il riquadro
-			_et(b, str(o["n"]), 15, Color(0.62, 0.62, 0.66), 4, 3, bw - 8, font_m, true, false)
-			if sh >= 44:
-				_et(b, str(o["no"]), 12, Color(0.5, 0.5, 0.54), 4, 23, bw - 8, font_b, true, true, sh - 26).clip_text = true
+		var v := {"a": "speciale", "k": k}
+		var ultimo := k == "monumento"
+		var by := yy + (i / col) * (bs + 6) if not ultimo else yy + (rs - 1) * (bs + 6)
+		_tessera(p, ICO_SPECIALI.get(k, ""), str(o["n"]), BREVI.get(k, "") if ok else str(o["no"]), xs + (0.0 if ultimo else (i % col) * (bw + 6)), by, ws if ultimo else bw, bs, COL_SPECIALI.get(k, PIETRA2), func(): rispondi(v), ok, _consigliato(v))
+		i += 1
 
-# ------------------------------------------------------------------ la mano (in basso)
-func _mano(x: float, y: float, w: float, h: float) -> void:
-	_pan(radice, x, y, w, h, Color(0.06, 0.07, 0.09), Color(0, 0, 0, 0), 0, 0)
+# ------------------------------------------------------------------ la striscia in basso: la mia mano, le mie carte, le carte in tavola
+
+func _mano(x: float, y: float, w: float, h: float, cd: Vector2) -> void:
 	var g := mano_di
 	if ospite:
 		g = ospite_g
@@ -1472,20 +1571,27 @@ func _mano(x: float, y: float, w: float, h: float) -> void:
 				g = i
 				break
 	if g < 0 or g >= motore.n():
-		_et(radice, "Partita fra computer.", 18, GRIGIO, x + 12, y + 12, w)
+		_targhetta(radice, "Partita fra computer", 18, x, y + 3, minf(w, 260), 25)
 		return
 	var G: Dictionary = motore.G[g]
+	var col: Color = Dati.COLORI.get(G["colore"], ACCIAIO)
 	var d := domanda_attiva()
 	var mia := not d.is_empty() and _mia(d) and int(d["g"]) == g
 	var tipo: String = d.get("tipo", "") if mia else ""
-	_et(radice, "Carte combattimento di %s (%d/%d)" % [motore.chi(g), G["mano"].size(), motore.limite_mano(g)], 15, ORO2, x + 10, y + 2, w - 20, font_m, false, false)
-	var ch := h - 30
-	var cd := _carta_dim(ch, ch)
+	var gioca := tipo in ["battaglia", "sfida_gioca", "caccia", "difesa", "carte"]
 	var n: int = G["mano"].size()
-	var spazio := (w - 20) / maxf(1, n)
-	var passo := minf(cd.x + 8, spazio)
-	var cx := x + 10
+	var altre: int = G["art"].size() + G["ben"].size() + G["tenute"].size()
+	# la mano prende quello che le serve, il resto va alle carte personali
+	var alt_w := 0.0
+	if altre > 0:
+		var serve: float = (G["art"].size() + G["tenute"].size()) * (cd.x + 6) + G["ben"].size() * (cd.y + 6)
+		alt_w = minf(serve, maxf(w * 0.42, w - maxf(190.0, n * (cd.x + 6)) - 24))
+	var mw := w - alt_w - (12 if altre > 0 else 0)
+	var passo := minf(cd.x + 6, (mw - cd.x) / maxf(1, n - 1)) if n > 1 else cd.x + 6
+	var usata := maxf(150.0, (n - 1) * passo + cd.x)
+	_targhetta(radice, "La tua mano %d/%d" % [n, motore.limite_mano(g)] if posti.filter(func(p): return p["tipo"] == "umano").size() <= 1 else "Mano di %s %d/%d" % [motore.chi(g), n, motore.limite_mano(g)], 18, x, y + 3, minf(mw, maxf(usata, 190.0)), 25, ORO if gioca else col)
 	var scelte: Array = sel.get("carte", [])
+	var cx := x
 	for c in G["mano"]:
 		var cc: String = c
 		var giocabile := false
@@ -1493,44 +1599,49 @@ func _mano(x: float, y: float, w: float, h: float) -> void:
 			"battaglia", "sfida_gioca":
 				giocabile = d["carte"].has(c)
 			"caccia":
-				for col in d["colpi"]:
-					if col["carte"] == [c]:
+				for co in d["colpi"]:
+					if co["carte"] == [c]:
 						giocabile = true
 			"carte", "difesa":
 				giocabile = d.get("carte", G["mano"]).has(c)
 		var su := scelte.has(c)
-		var r := _img(radice, "carte/" + c, cx, y + 26 - (14 if su else 0), cd.x, cd.y, func(): _tocca_carta(cc))
-		if tipo in ["battaglia", "sfida_gioca", "caccia"] and not giocabile:
-			r.modulate = Color(0.45, 0.45, 0.48)
-		if su or (giocabile and tipo in ["battaglia", "sfida_gioca", "caccia"]):
-			var b := Panel.new()
-			b.position = Vector2(-3, -3)
-			b.size = cd + Vector2(6, 6)
-			b.add_theme_stylebox_override("panel", _stile(Color(0, 0, 0, 0), ORO2 if su else AZZURRO, 3, 10))
-			b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			r.add_child(b)
+		var r := _img(radice, "carte/" + c, cx, y + 32 - (16 if su else 0), cd.x, cd.y, func(): _tocca_carta(cc))
+		if gioca and not giocabile:
+			r.modulate = Color(0.4, 0.4, 0.43)
+		if su or (giocabile and gioca):
+			_nove(r, "neon_p", -7, -7, cd.x + 14, cd.y + 14, 24, ORO2 if su else AZZURRO)
 		cx += passo
-	# artefatti e benedizioni del giocatore, a destra della mano (piccoli)
-	var ax := x + 10 + n * passo + 16
-	var aw := cd.y * 0.42
+	if n == 0:
+		_et(radice, "Nessuna carta combattimento.", 15, GRIGIO, x + 4, y + 38, 200, font_b)
+	if altre == 0:
+		return
+	# artefatti, benedizioni e imprese che tengo
+	var ax := x + w - alt_w
+	if n * (cd.x + 6) + alt_w + 24 < w:
+		ax = x + maxf(usata, 190.0) + 18
+	_targhetta(radice, "I tuoi poteri", 18, ax, y + 3, maxf(130.0, minf(alt_w, 260.0)), 25, AZZURRO)
+	var pezzi := []
 	for a in G["art"]:
-		if ax + aw > x + w - 8:
-			break
-		var aa: String = a["id"]
-		var im := _img(radice, "carte/" + aa, ax, y + 26, aw, aw * 1.5, func():
-			zoom_carta = aa
-			sporco = true)
-		if not a["carico"]:
-			im.modulate = Color(0.4, 0.4, 0.4)
-		ax += aw + 6
+		pezzi.append([a["id"], cd.x, a["carico"]])
 	for b in G["ben"]:
-		if ax + aw * 1.4 > x + w - 8:
-			break
-		var bb: String = b
-		_img(radice, "carte/" + bb, ax, y + 26 + aw * 0.4, aw * 1.4, aw, func():
-			zoom_carta = bb
+		pezzi.append([b, cd.y, true])
+	for q in G["tenute"]:
+		pezzi.append([q, cd.x, true])
+	var tot := 0.0
+	for z in pezzi:
+		tot += z[1] + 6
+	var k := minf(1.0, alt_w / tot)
+	for z in pezzi:
+		var id: String = z[0]
+		var pw: float = z[1] * k
+		var im := _img(radice, "carte/" + id, ax, y + 32, pw, cd.y * (k if k < 1.0 else 1.0), func():
+			zoom_carta = id
 			sporco = true)
-		ax += aw * 1.4 + 6
+		if not z[2]:
+			im.modulate = Color(0.4, 0.4, 0.4)
+		ax += pw + 6 * k
+
+# ------------------------------------------------------------------ finestre sopra la mappa
 
 func _tocca_carta(c: String) -> void:
 	var d := domanda_attiva()
@@ -1566,14 +1677,11 @@ func _finestra_battaglia(x: float, y: float, w: float, h: float) -> void:
 	var B := battaglia_ora
 	if not B.has("att"):
 		return
-	var bw := minf(w * 0.96, 760.0)
-	var bh := minf(h * 0.42, 300.0)
-	var bx := x + (w - bw) / 2
-	var by := y + h - bh - 10
-	var p := _pan(radice, bx, by, bw, bh, Color(0.05, 0.05, 0.07, 0.9), ROSSO, 2, 12)
+	var bw := minf(w - 16, 780.0)
+	var bh := minf(h * 0.5, 320.0)
+	var p := _cornice(radice, x + (w - bw) / 2, y + h - bh - 8, bw, bh, ROSSO)
 	p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var r: String = B["r"]
-	_et(p, ("Sfida fra eroi in %s" if B.get("sfida", false) else "Battaglia in %s") % Dati.nome(r), 24, ORO2, 0, 6, bw, font_t, true, false)
 	var d := domanda_attiva()
 	var lati := [[int(B["att"]), "Attacca", B.get("ga", []), B.get("fa", {})], [int(B["dif"]), "Difende", B.get("gd", []), B.get("fd", {})]]
 	if not d.is_empty() and d.get("tipo", "") in ["battaglia", "sfida_gioca"]:
@@ -1581,53 +1689,51 @@ func _finestra_battaglia(x: float, y: float, w: float, h: float) -> void:
 		lati[1][2] = d["mie"] if int(d["g"]) == int(B["dif"]) else d["sue"]
 		lati[0][3] = {"f": d["fa"]}
 		lati[1][3] = {"f": d["fd"]}
+	var lw := bw / 2 - 26
+	var ah := (bh - 74) * 0.52
+	var fa: int = int(lati[0][3].get("f", 0))
+	var fd: int = int(lati[1][3].get("f", 0))
 	for i in 2:
 		var g: int = lati[i][0]
-		var lx := 10 + i * bw / 2
+		var lx := 20 + i * (lw + 12)
 		var col: Color = Dati.COLORI.get(motore.G[g]["colore"], GRIGIO)
-		_img(p, "eroi/" + motore.G[g]["eroe"], lx, 44, 70, 100)
-		_et(p, "%s - %s" % [lati[i][1], motore.chi(g)], 18, col.lightened(0.3), lx + 76, 44, bw / 2 - 90, font_m, false, false)
-		if B.get("sfida", false):
-			_et(p, "Forza dell'eroe: %d" % motore.attr(g, "forza"), 17, CREMA, lx + 76, 70, bw / 2 - 90)
-		else:
-			_et(p, "Opliti: %d" % motore.op(r, g), 17, CREMA, lx + 76, 70, bw / 2 - 90)
+		_arte(p, "ui/eroe_" + motore.G[g]["eroe"], lx, 56, lw, ah)
+		_sfuma(p, lx, 56, lw, ah, Color(col, 0.05), Color(0.02, 0.02, 0.03, 0.9))
+		_pan(p, lx, 56, lw, ah, Color(0, 0, 0, 0), col, 2, 8).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_et(p, "%s: %s" % [lati[i][1], motore.chi(g)], 24, BIANCO, lx + 12, 56 + ah - 56, lw - 90, font_c, false, false)
+		_dato(p, "forza" if B.get("sfida", false) else "oplita", str(motore.attr(g, "forza") if B.get("sfida", false) else motore.op(r, g)), lx + 12, 56 + ah - 28, 66, 24)
 		if not lati[i][3].is_empty():
-			_et(p, "Forza: %d" % int(lati[i][3]["f"]), 26, ORO2, lx + 76, 96, bw / 2 - 90, font_m)
-		var cw := _carta_dim(60, bh - 160)
+			var vince := fa > fd if i == 0 else fd >= fa
+			_et(p, str(int(lati[i][3]["f"])), 64, ORO2 if vince else Color(0.75, 0.76, 0.8), lx + lw - 86, 56 + ah - 80, 78, font_c, true, false)
+		var cw := _carta_dim(90, bh - ah - 82)
 		var j := 0
 		for c in lati[i][2]:
-			_img(p, "carte/" + c, lx + j * (cw.x + 4), 150, cw.x, cw.y)
+			_img(p, "carte/" + c, lx + j * minf(cw.x + 4, lw / maxf(1, lati[i][2].size())), 60 + ah + 2, cw.x, cw.y)
 			j += 1
+	_targhetta(p, ("Sfida in %s" if B.get("sfida", false) else "Battaglia in %s") % Dati.nome(r), 24, bw * 0.2, 16, bw * 0.6, 36, ROSSO)
 	if B.has("fine"):
-		_et(p, "Vince %s!" % motore.chi(int(B["fine"]["vin"])), 30, ORO2, 0, bh - 46, bw, font_t, true, false)
+		var f := _cornice(p, bw * 0.15, bh * 0.36, bw * 0.7, 84, ORO)
+		_titolo(f, "Vince %s!" % motore.chi(int(B["fine"]["vin"])), 32, 20, 18, bw * 0.7 - 40)
 
 func _finestra_caccia(x: float, y: float, w: float, h: float) -> void:
 	var C := caccia_ora
 	if not C.has("m"):
 		return
 	var m: String = C["m"]
-	var bw := minf(w * 0.7, 620.0)
+	var fer: Array = motore.MO[m]["ferite"]
+	var bw := minf(w - 16, 660.0)
+	bw = minf(bw, (h - 100) * 1182.0 / 788.0)
 	var th := bw * 788.0 / 1182.0
-	var bx := x + 10
-	var by := y + 10
-	var p := _pan(radice, bx, by, bw, th + 70, Color(0.05, 0.05, 0.07, 0.92), Color(0.7, 0.3, 0.9), 2, 12)
+	var p := _pan(radice, x + (w - bw) / 2, y + 8, bw, th + 78, Color(0.05, 0.02, 0.03, 0.95), Color(0.85, 0.22, 0.16), 2, 14)
 	_img(p, "mostri/plancia_" + m, 0, 0, bw, th, func():
 		mostro_dett = m
 		sporco = true)
-	var fer: Array = motore.MO[m]["ferite"]
-	var fw := minf(56.0, (bw - 20) / maxf(1, fer.size()) - 4)
-	var i := 0
-	for f in fer:
-		var fx := 10 + i * (fw + 4)
-		var b := _pan(p, fx, th + 6, fw, fw, Color(0.15, 0.15, 0.18), Color(0.4, 0.6, 1.0) if f[1] == "P" else (Color(1, 0.85, 0.3) if f[1] == "A" else Color(0.5, 0.15, 0.15)), 2, 6)
-		_img(b, "icone/" + f[0], 3, 3, fw - 6, fw - 6)
-		if int(f[2]) >= 0:
-			var seg := _pan(b, 0, 0, fw, fw, Color(Dati.COLORI[motore.G[int(f[2])]["colore"]], 0.75), Color(1, 1, 1), 2, 6)
-			_et(seg, "X", int(fw * 0.6), Color.WHITE, 0, fw * 0.12, fw, font_m, true, false)
-		i += 1
+	_ferite(p, fer, 12, th + 8, bw - 24, 62)
 	if C.has("fine"):
-		var es := "Mostro ucciso!" if C["fine"]["esito"] == "successo" else "Caccia finita"
-		_et(p, es, 26, ORO2, 0, th * 0.4, bw, font_t, true, false)
+		var f := _cornice(p, bw * 0.15, th * 0.38, bw * 0.7, 84, ORO)
+		_titolo(f, "Mostro ucciso!" if C["fine"]["esito"] == "successo" else "Caccia finita", 32, 20, 18, bw * 0.7 - 40)
+
+## la striscia delle ferite di un mostro: arma che serve, premio (bordo blu = sacerdote, giallo = artefatto), chi le ha già inflitte
 
 func _scelta_carte(x: float, y: float, w: float, h: float, d: Dictionary) -> void:
 	var p := _pan(radice, x, y, w, h, Color(0.03, 0.04, 0.06, 0.86), Color(0, 0, 0, 0), 0, 0)
@@ -1654,23 +1760,28 @@ func _scelta_carte(x: float, y: float, w: float, h: float, d: Dictionary) -> voi
 		_img(p, "carte/" + str(o.get("img", k)), cx, cy, cd.x, cd.y, func(): rispondi(k))
 
 func _scelta_eroe(x: float, y: float, w: float, h: float, d: Dictionary) -> void:
-	var p := _pan(radice, x, y, w, h, Color(0.03, 0.04, 0.06, 0.9), Color(0, 0, 0, 0), 0, 0)
-	_titolo(p, d["t"], 28, 0, 10, w)
+	var p := _pan(radice, x, y, w, h, Color(0.02, 0.025, 0.04, 0.95), Color(0, 0, 0, 0), 0, 0)
+	_titolo(p, d["t"], 30, 0, 10, w)
 	var opz: Array = d["opz"]
 	var n := opz.size()
-	var cw := (w - 30) / n - 10
+	var col := n if n <= 4 else ceili(n / 2.0)
+	if w / col < 180:
+		col = 2
+	var righe := ceili(n / float(col))
+	var cw := (w - 16) / col - 8
+	var chh := (h - 64) / righe - 8
 	for i in n:
 		var o: Dictionary = opz[i]
 		var k = o["k"]
-		var cx := 15 + i * (cw + 10)
-		var b := _pan(p, cx, 70, cw, h - 90, Color(0.1, 0.11, 0.15), ORO.darkened(0.3), 2, 12)
+		var b := _quadro(p, 8 + (i % col) * (cw + 8), 58 + (i / col) * (chh + 8), cw, chh, AZZURRO if _consigliato(k) else ORO, 1.0 if _consigliato(k) else 0.6)
 		b.gui_input.connect(func(e):
 			if _tocco(e):
 				rispondi(k))
-		var ih := (h - 90) * 0.42
-		_img(b, "eroi/" + str(k), 0, 8, cw, ih)
-		_et(b, o["n"], 26, ORO2, 0, ih + 12, cw, font_t, true, false)
-		_rtl_adatta(b, "[b]Abilità:[/b] %s\n[b]Bonus iniziale:[/b] %s\n[color=#8fd8e6]%s[/color]" % [o["d"], o["bonus"], o["consiglio"]], 17, 10, ih + 52, cw - 20, h - 90 - ih - 60)
+		var ih := chh * (0.44 if righe == 1 else 0.36)
+		_arte(b, "ui/eroe_" + str(k), 7, 7, cw - 14, ih)
+		_sfuma(b, 7, 7 + ih * 0.5, cw - 14, ih * 0.5, Color(0, 0, 0, 0), Color(0.03, 0.035, 0.05, 0.95))
+		_et(b, o["n"], int(clampf(cw / 6.0, 24.0, 42.0)), BIANCO, 16, 7 + ih - clampf(cw / 6.0, 24.0, 42.0) * 1.2, cw - 32, font_c, false, false)
+		_rtl_adatta(b, "[color=#ffe08a][b]Abilità[/b][/color]\n%s\n[color=#ffe08a][b]Bonus iniziale[/b][/color]\n%s\n[color=#8fd8e6]%s[/color]" % [o["d"], o["bonus"], o["consiglio"]], 18, 14, ih + 14, cw - 28, chh - ih - 24)
 
 func _mostra_scena(x: float, y: float, w: float, h: float) -> void:
 	var s := scena_ora
@@ -1678,13 +1789,13 @@ func _mostra_scena(x: float, y: float, w: float, h: float) -> void:
 		"carta", "attacco":
 			var img := str(s["img"])
 			var oriz := Dati.BENEDIZIONI.has(img)
-			var cd := _carta_dim(minf(w * 0.4, 340.0), h * 0.62, oriz)
+			var cd := _carta_dim(minf(w * 0.44, 380.0), h * (0.74 if battaglia_ora.is_empty() else 0.94), oriz)
 			if oriz:
 				cd = Vector2(minf(w * 0.5, 480.0), minf(w * 0.5, 480.0) * 496.0 / 693.0)
-			var p := _img(radice, "carte/" + img, x + (w - cd.x) / 2, y + (h - cd.y) / 2 - 20, cd.x, cd.y)
+			var p := _img(radice, "carte/" + img, x + (w - cd.x) / 2, y + (h - cd.y) / 2 - (20 if s.get("tipo") == "attacco" else 0), cd.x, cd.y)
 			p.mouse_filter = Control.MOUSE_FILTER_IGNORE
 			if s.get("tipo") == "attacco":
-				_et(radice, "Forza dell'attacco: %d" % int(s["f"]), 30, Color(1, 0.5, 0.4), x, y + (h + cd.y) / 2 - 10, w, font_t, true, false)
+				_targhetta(radice, "Forza dell'attacco: %d" % int(s["f"]), 28, x + (w - 360) / 2, y + (h + cd.y) / 2 - 14, 360, 46, ROSSO)
 		"dado":
 			var sz := 150.0
 			var p := _pan(radice, x + (w - 320) / 2, y + h * 0.3, 320, sz + 70, Color(0.05, 0.05, 0.07, 0.92), Color(0.7, 0.3, 0.9), 2, 12)
@@ -1694,31 +1805,30 @@ func _mostra_scena(x: float, y: float, w: float, h: float) -> void:
 			_et(p, Dati.MOSTRI[s["m"]]["n"] + ": " + {"muovi": "si muove", "azione": "attacca", "niente": "niente", "scelta": "muove o attacca"}[s["f"]], 20, CREMA, 0, sz + 22, 320, font_m, true, false)
 
 func _finestra_fine(x: float, y: float, w: float, h: float) -> void:
-	var bw := minf(w * 0.9, 640.0)
-	var p := _pan(radice, x + (w - bw) / 2, y + h * 0.2, bw, 300, Color(0.04, 0.05, 0.08, 0.95), ORO, 3, 16)
+	var bw := minf(w - 20, 660.0)
+	var bh := minf(h - 20, 520.0)
+	var p := _cornice(radice, x + (w - bw) / 2, y + (h - bh) / 2, bw, bh, ORO)
 	var g = motore.vincitore
+	var ah := bh - 236
 	if g < 0:
-		_titolo(p, "Il cielo crolla!", 40, 0, 20, bw)
-		_et(p, "Atlante cede e nessuno ha il suo bonus: perdono tutti.", 22, CREMA, 0, 84, bw, font_m, true)
-		_et(p, "Dopo %d giri." % motore.giro, 20, GRIGIO, 0, 120, bw, font_b, true)
+		_titolo(p, "Il cielo crolla!", 44, 24, bh * 0.2, bw - 48)
+		_et(p, "Atlante cede e nessuno ha il suo bonus: perdono tutti.", 22, CREMA, 24, bh * 0.38, bw - 48, font_m, true)
 	else:
-		_titolo(p, "%s vince!" % motore.chi(g), 40, 0, 20, bw)
-		_et(p, Motore.NOMI_VITTORIE.get(motore.vittoria, ""), 24, CREMA, 0, 84, bw, font_m, true)
-		_et(p, "%s (%s) dopo %d giri." % [motore.nome(g), motore.chi(g), motore.giro], 20, GRIGIO, 0, 120, bw, font_b, true)
-	_btn(p, "Rivedi la partita", 22, 30, 200, bw / 2 - 45, 64, _avvia_replay, not foto_iniziale.is_empty())
-	_btn(p, "Menu", 22, bw / 2 + 15, 200, bw / 2 - 45, 64, func():
+		_arte(p, "ui/eroe_" + motore.G[g]["eroe"], 20, 20, bw - 40, ah + 40)
+		_sfuma(p, 20, 20 + ah * 0.4, bw - 40, ah * 0.6 + 40, Color(0, 0, 0, 0), Color(0.03, 0.035, 0.05, 1))
+		_titolo(p, "%s vince!" % motore.chi(g), 46, 24, ah - 4, bw - 48)
+		_et(p, Motore.NOMI_VITTORIE.get(motore.vittoria, ""), 30, BIANCO, 24, ah + 58, bw - 48, font_c, true, false)
+		_et(p, "%s, dopo %d giri" % [motore.nome(g), motore.giro], 18, GRIGIO, 24, ah + 96, bw - 48, font_b, true, false)
+	_btn(p, "Rivedi la partita", 22, 28, bh - 92, bw / 2 - 34, 62, _avvia_replay, not foto_iniziale.is_empty(), AZZURRO, null, "mappa")
+	_btn(p, "Menu", 22, bw / 2 + 6, bh - 92, bw / 2 - 34, 62, func():
 		schermo = "menu"
-		sporco = true)
+		sporco = true, true, PIETRA2, null, "menu")
 
 func _dettaglio(w: float, h: float) -> void:
 	var g := dettaglio
 	var G: Dictionary = motore.G[g]
-	var p := _pan(radice, 0, 0, w, h, Color(0.02, 0.03, 0.05, 0.94), Color(0, 0, 0, 0), 0, 0)
-	p.gui_input.connect(func(e):
-		if _tocco(e):
-			dettaglio = -1
-			sporco = true)
-	var pw := minf(w * 0.6, (h - 290) * 1653.0 / 1182.0)
+	var p := _velo(w, h, func(): dettaglio = -1)
+	var pw := minf(w * 0.6 if w >= h else w - 90, (h - 290) * 1653.0 / 1182.0)
 	var ph := pw * 602.0 / 1653.0
 	if G["eroe"] != "":
 		_img(p, "eroi/plancia_" + G["eroe"], 20, 20, pw, ph)
@@ -1730,7 +1840,12 @@ func _dettaglio(w: float, h: float) -> void:
 	_plancia_armata(p, g, 20, 20 + 496.0 * k, pw, ah)
 	ph = 496.0 * k + ah
 	var tx := pw + 40
-	_et(p, "%s - %s" % [motore.chi(g), G["nome"]], 28, ORO2, tx, 20, w - tx - 20, font_t)
+	var vd := w < h
+	if vd:
+		tx = 20.0
+	var sq := _quadro(p, tx, 20 if not vd else ph + 34, w - tx - 20, (h - 40 if h - 40 < ph else ph) if not vd else 330.0, Dati.COLORI.get(G["colore"], ORO), 0.7)
+	sq.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_targhetta(sq, motore.chi(g) + ("" if motore.chi(g) == str(G["nome"]) else " - " + str(G["nome"])), 26, 14, 14, w - tx - 20 - (28 if vd else 84), 42, Dati.COLORI.get(G["colore"], ORO))
 	var righe := []
 	for a in Dati.ATTR:
 		righe.append("%s: %d%s" % [Dati.NOMI_ATTR[a], motore.base(g, a), " (infortunio: vale 1)" if G["inf"][a] else ""])
@@ -1745,8 +1860,8 @@ func _dettaglio(w: float, h: float) -> void:
 	for i in G.get("pot", []):
 		if int(i) < testi_pot.size():
 			righe.append("Potenziamento: %s" % Dati.pulito(testi_pot[int(i)]))
-	_et(p, "\n".join(righe), 18, CREMA, tx, 66, w - tx - 20)
-	var y := ph + 40
+	_rtl_adatta(sq, "\n".join(righe), 19, 18, 68, sq.size.x - 36, sq.size.y - 82, CREMA, 11).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var y := ph + 40 if not vd else ph + 380
 	var cw := _carta_dim(150, h - y - 40)
 	var x := 20.0
 	for a in G["art"]:
@@ -1758,7 +1873,6 @@ func _dettaglio(w: float, h: float) -> void:
 	for q in G["tenute"]:
 		_img(p, "carte/" + q, x, y, cw.x, cw.y)
 		x += cw.x + 10
-	_et(p, "Tocca per chiudere", 16, GRIGIO, 0, h - 30, w, font_b, true)
 
 ## la plancia dell'esercito con i segnalini sopra (coordinate della plancia originale, 1653 x 686)
 func _plancia_armata(p: Control, g: int, x: float, y: float, w: float, h: float) -> void:
@@ -1808,17 +1922,17 @@ func _plancia_armata(p: Control, g: int, x: float, y: float, w: float, h: float)
 func _mostro_dettaglio(w: float, h: float) -> void:
 	var m := mostro_dett
 	var M: Dictionary = motore.MO[m]
-	var p := _pan(radice, 0, 0, w, h, Color(0.02, 0.03, 0.05, 0.95), Color(0, 0, 0, 0), 0, 0)
-	p.gui_input.connect(func(e):
-		if _tocco(e):
-			mostro_dett = ""
-			sporco = true)
-	var pw := minf(w * 0.62, (h - 220) * 1182.0 / 788.0)
+	var p := _velo(w, h, func(): mostro_dett = "")
+	var pw := minf(w * 0.62 if w >= h else w - 90, (h - 220) * 1182.0 / 788.0)
 	var ph := pw * 788.0 / 1182.0
 	_img(p, "mostri/plancia_" + m, 20, 20, pw, ph)
 	var tx := pw + 40
 	var tw := w - tx - 20
-	_titolo(p, Dati.MOSTRI[m]["n"], 40, tx, 20, tw)
+	if w < h:
+		tx = 20.0
+		tw = w - 40
+	var gy := 20.0 if w >= h else ph + 190.0
+	_titolo(p, Dati.MOSTRI[m]["n"], 40, tx, gy, tw - (60 if w >= h else 0))
 	var dove: String = Dati.nome(M["reg"]) if M["reg"] != "" else "non è sulla mappa"
 	if not M.get("rotta", []).is_empty():
 		dove = "rotta marittima " + motore.nome_rotta(M["rotta"])
@@ -1835,61 +1949,38 @@ func _mostro_dettaglio(w: float, h: float) -> void:
 	for g in chi:
 		righe.append("  %d da %s" % [chi[g], motore.chi(g)])
 	righe.append("Bordo blu: premio sacerdote. Bordo giallo: premio artefatto.")
-	_et(p, "\n".join(righe), 20, CREMA, tx, 84, tw)
+	_et(p, "\n".join(righe), 20, CREMA, tx, gy + 64, tw)
 	# evoluzioni con regola nuova: le loro carte
 	var ev := []
 	for e in Dati.EVENTI_MOSTRO.values():
 		if e["mostro"] == m and e["evolve"].has("regola") and M["evol"].has(e["evolve"]["regola"]):
 			ev.append(e["id"])
 	if not ev.is_empty():
-		_et(p, "Evoluzioni in gioco", 20, Color(0.85, 0.6, 1.0), tx, 300, tw, font_m)
-		var cd := _carta_dim(minf(170.0, tw / 2.0), h - 360)
+		_targhetta(p, "Evoluzioni in gioco", 22, tx, gy + 290, minf(tw, 360), 34, ROSSO)
+		var cd := _carta_dim(minf(190.0, tw / 2.0), h - gy - 360)
 		var i := 0
 		for e in ev:
 			var ee: String = e
-			_img(p, "carte/" + e, tx + i * (cd.x + 10), 334, cd.x, cd.y, func():
+			_img(p, "carte/" + e, tx + i * (cd.x + 10), gy + 334, cd.x, cd.y, func():
 				zoom_carta = ee
 				sporco = true)
 			i += 1
-	# striscia delle ferite
-	var fer: Array = M["ferite"]
-	var fw := minf(96.0, (pw - 20) / maxf(1, fer.size()) - 8)
-	var i := 0
-	for f in fer:
-		var fx := 20 + i * (fw + 8)
-		var b := _pan(p, fx, ph + 40, fw, fw, Color(0.15, 0.15, 0.18), Color(0.4, 0.6, 1.0) if f[1] == "P" else (Color(1, 0.85, 0.3) if f[1] == "A" else Color(0.5, 0.15, 0.15)), 3, 8)
-		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		_img(b, "icone/" + f[0], 5, 5, fw - 10, fw - 10)
-		if int(f[2]) >= 0:
-			var seg := _pan(b, 0, 0, fw, fw, Color(Dati.COLORI[motore.G[int(f[2])]["colore"]], 0.75), Color(1, 1, 1), 2, 8)
-			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			_et(seg, "X", int(fw * 0.6), Color.WHITE, 0, fw * 0.12, fw, font_m, true, false)
-		_et(p, Dati.NOMI_ARMI[f[0]], 14, GRIGIO, fx - 6, ph + 44 + fw, fw + 12, font_b, true, false)
-		i += 1
-	_et(p, "Tocca per chiudere", 16, GRIGIO, 0, h - 30, w, font_b, true)
+	_ferite(p, M["ferite"], 20, ph + 44, pw, 96.0)
+	var nx := 20.0
+	var fw := minf(96.0, pw / maxf(1, M["ferite"].size()) - 5)
+	for f in M["ferite"]:
+		_et(p, Dati.NOMI_ARMI[f[0]], 17, GRIGIO, nx - 4, ph + 48 + fw, fw + 8, font_c, true, false)
+		nx += fw + 5
 
 func _diario(w: float, h: float) -> void:
-	var dw := minf(w * 0.5, 720.0)
-	var p := _pan(radice, w - R_W - dw - 10, TOP + 8, dw, h - TOP - BOT - 16, Color(0.03, 0.04, 0.06, 0.95), ORO.darkened(0.3), 2, 10)
-	_et(p, "Diario della partita", 20, ORO2, 12, 6, dw - 120, font_m)
-	_btn(p, "Chiudi", 16, dw - 100, 6, 90, 34, func():
-		mostra_diario = false
-		sporco = true)
-	var fs := 16
-	var righe := int((p.size.y - 50) / (fs * 1.35))
-	var parti := diario.slice(maxi(0, diario.size() - righe))
-	var yy := 46.0
-	for r in parti:
-		var col := CREMA
-		match r[1]:
-			"turno", "titolo": col = ORO2
-			"battaglia", "morte": col = Color(1, 0.6, 0.5)
-			"mostro", "caccia": col = Color(0.9, 0.65, 1.0)
-			"ben", "art", "impresa": col = AZZURRO
-		_et(p, r[0], fs, col, 12, yy, dw - 24, font_b, false, false)
-		yy += fs * 1.35
+	var p := _velo(w, h, func(): mostra_diario = false, 0.6)
+	var dw := minf(w - 40, 820.0)
+	var q := _cornice(p, (w - dw) / 2, TOP + 10, dw, h - TOP - 30, ORO)
+	_targhetta(q, "Diario della partita", 28, dw * 0.2, 24, dw * 0.6, 42, ORO)
+	_righe_diario(q, 32, 80, dw - 64, h - TOP - 30 - 108)
 
-## carte dei moduli opzionali in gioco: [id, didascalia]
+## tutte le carte che valgono per tutti: imprese, tempio, carte scoperte e moduli. [id, didascalia, gruppo]
+
 func _carte_moduli() -> Array:
 	var l := []
 	var X: Dictionary = motore.X
@@ -1914,39 +2005,37 @@ func _carte_moduli() -> Array:
 	return l
 
 func _moduli(w: float, h: float) -> void:
-	var p := _pan(radice, 0, 0, w, h, Color(0, 0, 0, 0.85), Color(0, 0, 0, 0), 0, 0)
-	p.gui_input.connect(func(e):
-		if _tocco(e):
-			mostra_moduli = false
-			sporco = true)
-	var l := _carte_moduli()
-	_titolo(p, "Carte dei moduli", 40, 0, 20, w)
+	var p := _velo(w, h, func(): mostra_moduli = false)
+	var l := _carte_tavola()
+	_titolo(p, "Carte in tavola", 38, 70, 14, w - 140)
 	if l.is_empty():
 		return
-	var col := mini(l.size(), 5)
-	var righe := ceili(l.size() / float(col))
-	var cw := minf((w - 40) / col - 12, ((h - 120) / righe - 40) * 0.7)
-	var chh := cw / 0.7
+	# quante colonne fanno le carte più grandi
+	var best := 0.0
+	var col := 1
+	for c in range(1, l.size() + 1):
+		var ww := minf((w - 30) / c - 12, ((h - 90) / ceilf(l.size() / float(c)) - 36) * 0.716)
+		if ww > best:
+			best = ww
+			col = c
+	var cw := best
+	var chh := cw / 0.716
 	var x0 := (w - col * (cw + 12)) / 2
 	for i in l.size():
 		var id: String = l[i][0]
 		var x := x0 + (i % col) * (cw + 12)
-		var y := 90 + (i / col) * (chh + 40)
+		var y := 80 + (i / col) * (chh + 36)
 		if id == "":
-			_et(p, l[i][1], 22, ORO2, x, y + chh * 0.4, cw, font_m, true, true)
+			_et(p, l[i][1], 22, ORO2, x, y + chh * 0.35, cw, font_m, true, true)
 			continue
 		_img(p, "carte/" + id, x, y, cw, chh, func():
 			mostra_moduli = false
 			zoom_carta = id
 			sporco = true)
-		_et(p, l[i][1], 15, ORO2, x, y + chh + 4, cw, font_m, true, false)
+		_et(p, l[i][1], 19, ORO2, x, y + chh + 4, cw, font_c, true, false)
 
 func _zoom(w: float, h: float) -> void:
-	var p := _pan(radice, 0, 0, w, h, Color(0, 0, 0, 0.82), Color(0, 0, 0, 0), 0, 0)
-	p.gui_input.connect(func(e):
-		if _tocco(e):
-			zoom_carta = ""
-			sporco = true)
+	var p := _velo(w, h, func(): zoom_carta = "")
 	var nome := zoom_carta
 	var path := "carte/" + nome
 	if nome.begins_with("plancia_"):
@@ -1964,14 +2053,18 @@ func _zoom(w: float, h: float) -> void:
 			rt.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _sipario(w: float, h: float) -> void:
-	var p := _pan(radice, L_W, h - BOT, w - L_W - R_W, BOT, Color(0.04, 0.05, 0.07, 0.98), ORO, 2, 0)
-	_et(p, "Tocca a %s (%s): tocca qui per vedere le tue carte." % [motore.chi(sipario), motore.nome(sipario)], 22, ORO2, 20, BOT / 2 - 20, p.size.x - 40, font_m, true)
-	p.gui_input.connect(func(e):
-		if _tocco(e):
-			sipario = -1
-			sporco = true)
+	var p := _velo(w, h, func(): sipario = -1, 0.88)
+	var bw := minf(w - 40, 680.0)
+	var g := sipario
+	var col: Color = Dati.COLORI.get(motore.G[g]["colore"], ORO)
+	var q := _cornice(p, (w - bw) / 2, h * 0.28, bw, 300, col)
+	q.mouse_filter = Control.MOUSE_FILTER_PASS
+	_titolo(q, "Tocca a %s" % motore.chi(g), 42, 24, 40, bw - 48)
+	_et(q, "Passa lo schermo a %s." % motore.nome(g), 22, CREMA, 24, 118, bw - 48, font_b, true)
+	_btn(q, "Vedi le tue carte", 24, bw * 0.2, 196, bw * 0.6, 64, func():
+		sipario = -1
+		sporco = true, true, col, null, "carta")
 
-# ================================================================== replay finale (continuo, senza pause)
 func _avvia_replay() -> void:
 	if foto_iniziale.is_empty():
 		return
@@ -2038,48 +2131,82 @@ func _apri_regole(p: int) -> void:
 func _regole(w: float, h: float) -> void:
 	_pan(radice, 0, 0, w, h, NOTTE, Color(0, 0, 0, 0), 0, 0)
 	var pagine := Regole.pagine()
-	var lw := clampf(w * 0.24, 220.0, 340.0)
-	_titolo(radice, "Regolamento", 30, 0, 10, lw)
-	var bh := clampf((h - 140) / pagine.size() - 4, 26.0, 46.0)
+	var vert := w < h
+	# tre capitoli: guida, regole della scatola, Reworked
+	var cap := {"guida": [], "base": [], "rw": []}
 	for i in pagine.size():
-		var k := i
-		_btn(radice, pagine[i]["t"], 15 if bh < 36 else 17, 10, 64 + i * (bh + 4), lw - 20, bh, func():
-			pagina_regole = k
-			sporco = true, true, ROSSO.darkened(0.2) if i == pagina_regole else PIETRA2)
-	if get_meta("torna", "") == "guidata":
-		_btn(radice, "Inizia la partita guidata", 18, 10, h - 62, lw - 20, 52, func():
-			set_meta("torna", "menu")
-			_inizia_partita(), true, Color(0.15, 0.32, 0.38))
-		_pagina_regole(w, h, lw, pagine)
-		return
-	_btn(radice, "Torna", 20, 10, h - 62, lw - 20, 52, func():
-		schermo = get_meta("torna", "menu")
+		var t: String = pagine[i]["t"]
+		if t.begins_with("Reworked"):
+			cap["rw"].append(i)
+		elif i == 0 or t.begins_with("Guida") or t in ["Strategie", "La versione digitale"]:
+			cap["guida"].append(i)
+		else:
+			cap["base"].append(i)
+	var ora := "guida"
+	for k in cap:
+		if cap[k].has(pagina_regole):
+			ora = k
+	var bar := 64.0
+	_img(radice, "ui/barra", 0, 0, w, bar, Callable(), TextureRect.STRETCH_TILE)
+	var gui: bool = get_meta("torna", "") == "guidata"
+	_btn(radice, "Indietro" if not gui else "Menu", 20, 8, 7, 150, 50, func():
+		schermo = get_meta("torna", "menu") if not gui else "menu"
 		if schermo == "regole":
 			schermo = "menu"
-		sporco = true)
-	_pagina_regole(w, h, lw, pagine)
+		sporco = true, true, PIETRA2, null, "indietro")
+	var vw := minf(w - 176 - (300 if gui else 0), 640.0)
+	_scelta_voci(radice, [["guida", "Guida"], ["base", "Regole base"], ["rw", "Reworked"]], ora, 170, 7, vw, 50, 20, func(k): pagina_regole = cap[k][0])
+	if gui:
+		_btn(radice, "Inizia la partita", 21, w - 288, 7, 280, 50, func():
+			set_meta("torna", "menu")
+			_inizia_partita(), true, ROSSO, null, "sfida")
+	var l: Array = cap[ora]
+	var lw := clampf(w * 0.23, 230.0, 330.0)
+	var pr := Rect2(lw + 6, bar + 6, w - lw - 12, h - bar - 12)
+	if vert:
+		# in verticale l'indice sta sopra la pagina, su tre colonne
+		var c := 3
+		var rr := ceili(l.size() / float(c))
+		for i in l.size():
+			var k: int = l[i]
+			_btn(radice, _titolo_breve(pagine[k]["t"]), 15, 6 + (i % c) * (w - 10) / c, bar + 6 + (i / c) * 44, (w - 10) / c - 5, 40, func():
+				pagina_regole = k
+				sporco = true, true, ORO if k == pagina_regole else PIETRA2)
+		pr = Rect2(6, bar + 10 + rr * 44, w - 12, h - bar - 16 - rr * 44)
+	else:
+		var bh := clampf((h - bar - 10) / l.size() - 4, 30.0, 54.0)
+		for i in l.size():
+			var k: int = l[i]
+			_btn(radice, _titolo_breve(pagine[k]["t"]), 18 if bh > 38 else 16, 6, bar + 8 + i * (bh + 4), lw - 6, bh, func():
+				pagina_regole = k
+				sporco = true, true, ORO if k == pagina_regole else PIETRA2)
+	_pagina_regole(pr, pagine)
 
-func _pagina_regole(w: float, h: float, lw: float, pagine: Array) -> void:
+func _pagina_regole(r: Rect2, pagine: Array) -> void:
 	var pg: Dictionary = pagine[pagina_regole]
-	var x := lw + 20
-	var cw := w - x - 20
-	_titolo(radice, pg["t"], 34, x, 12, cw)
+	var w := r.size.x
+	var h := r.size.y
+	var p := _cornice(radice, r.position.x, r.position.y, w, h, ORO)
+	_targhetta(p, pg["t"], 28, 30, 24, w - 60, 46, ORO)
+	var x := 36.0
+	var cw := w - 72
 	var img_w := 0.0
 	if pg.has("img"):
-		img_w = minf(cw * 0.34, 420.0)
 		var tx := _tex(pg["img"])
 		if tx:
-			var ih := img_w * tx.get_height() / tx.get_width()
-			_img(radice, pg["img"], x + cw - img_w, 70, img_w, minf(ih, h - 160))
-	_rtl_adatta(radice, pg["c"], 21, x, 70, cw - img_w - (20 if img_w > 0 else 0), h - 150)
+			img_w = minf(cw * 0.32, 380.0)
+			var ih := minf(img_w * tx.get_height() / tx.get_width(), h - 180)
+			_img(p, pg["img"], x + cw - img_w, 88, img_w, ih)
+	_rtl_adatta(p, pg["c"], 22, x, 88, cw - img_w - (24 if img_w > 0 else 0), h - 88 - 92, CREMA, 12)
 	if pagina_regole < pagine.size() - 1:
-		_btn(radice, "Avanti", 20, w - 220, h - 62, 200, 52, func():
+		_btn(p, "Avanti", 20, w - 28 - 190, h - 80, 190, 54, func():
 			pagina_regole += 1
-			sporco = true, true, ROSSO.darkened(0.2))
+			sporco = true, true, ROSSO)
 	if pagina_regole > 0:
-		_btn(radice, "Indietro", 20, w - 440, h - 62, 200, 52, func():
+		_btn(p, "Precedente", 20, 28, h - 80, 190, 54, func():
 			pagina_regole -= 1
 			sporco = true)
+	_et(p, "%d di %d" % [pagina_regole + 1, pagine.size()], 22, GRIGIO, w / 2 - 80, h - 66, 160, font_c, true, false)
 
 func _inizia_guidata() -> void:
 	# partita guidata: 2 giocatori (tu contro il computer), consigliere sempre acceso, prima le pagine della guida
@@ -2102,18 +2229,20 @@ func _sala(w: float, h: float) -> void:
 	var cw := minf(760.0, w * 0.92)
 	var x := (w - cw) / 2
 	var y := h * 0.06
+	_cornice(radice, x - 36, y - 22, cw + 72, h - 26 - y + 22, AZZURRO).mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_titolo(radice, "Stanza online", 48, 0, y, w)
 	y += 76
 	if rete.codice == "":
 		_et(radice, "Apro la stanza...", 24, CREMA, x, y, cw, font_m, true)
 		return
-	_et(radice, "Codice della stanza: %s" % rete.codice, 34, ORO2, x, y, cw, font_t, true)
-	y += 60
+	_et(radice, "Codice della stanza", 22, GRIGIO, x, y, cw, font_c, true, false)
+	_et(radice, " ".join(rete.codice.split("")), 76, ORO2, x, y + 18, cw, font_c, true, false)
+	y += 124
 	_et(radice, "Chi gioca online apre questo link (o il gioco e «Entra in una partita online» con il codice):", 18, CREMA, x, y, cw, font_b, true)
 	y += 54
 	_et(radice, rete.url_casa, 17, AZZURRO, x, y, cw, font_b, true)
 	y += 34
-	_btn(radice, "Copia il link", 20, x + cw / 2 - 150, y, 300, 50, func(): rete.copia(rete.url_casa))
+	_btn(radice, "Copia il link", 20, x + cw / 2 - 150, y, 300, 50, func(): rete.copia(rete.url_casa), true, AZZURRO, null, "online")
 	y += 70
 	var attesi := posti_conf.slice(0, num_giocatori).filter(func(p): return p["tipo"] == "online").size()
 	_et(radice, "Giocatori online entrati: %d di %d" % [stanza_posti.size(), attesi], 22, CREMA, x, y, cw, font_m, true)
@@ -2121,10 +2250,10 @@ func _sala(w: float, h: float) -> void:
 	for s in stanza_posti:
 		_et(radice, "- " + str(stanza_posti[s]["nome"]), 20, ORO2, x, y, cw, font_b, true)
 		y += 32
-	_btn(radice, "Indietro", 22, x, h - 90, 200, 60, func():
+	_btn(radice, "Indietro", 22, x, h - 116, 200, 60, func():
 		schermo = "nuova"
 		sporco = true)
-	_btn(radice, "INIZIA LA PARTITA", 26, x + cw - 380, h - 90, 380, 60, _inizia_online, stanza_posti.size() >= attesi, ROSSO)
+	_btn(radice, "INIZIA LA PARTITA", 26, x + cw - 380, h - 116, 380, 60, _inizia_online, stanza_posti.size() >= attesi, ROSSO)
 	_pubblica_sala()
 
 func _pubblica_sala() -> void:
@@ -2281,7 +2410,8 @@ func _entra(w: float, h: float) -> void:
 	var bw := minf(620.0, w * 0.9)
 	var x := (w - bw) / 2.0
 	var y := h * 0.08
-	_titolo(radice, "Partita online", int(minf(60.0, w / 12.0)), 0, y, w)
+	_cornice(radice, x - 36, y - 24, bw + 72, minf(h - y, 640.0), AZZURRO).mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_titolo(radice, "Partita online", int(minf(50.0, w / 14.0)), x, y, bw)
 	y += 90
 	_et(radice, "Vedi il tavolo qui e decidi qui. La partita la tiene aperta chi ospita.", 20, CREMA, x, y, bw, font_b, true)
 	y += 70
@@ -2292,25 +2422,9 @@ func _entra(w: float, h: float) -> void:
 			_et(radice, "- " + str(g.get("n", "")), 20, CREMA, x, y, bw, font_b, true)
 			y += 32
 		return
-	var le_c := LineEdit.new()
-	le_c.placeholder_text = "Codice della stanza (4 lettere)"
-	le_c.text = ospite_codice
-	le_c.max_length = 4
-	le_c.position = Vector2(x, y)
-	le_c.size = Vector2(bw, 60)
-	le_c.add_theme_font_size_override("font_size", 28)
-	le_c.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	radice.add_child(le_c)
+	var le_c := _campo(radice, ospite_codice, "Codice della stanza (4 lettere)", x, y, bw, 60, 28, 4, true)
 	y += 74
-	var le_n := LineEdit.new()
-	le_n.placeholder_text = "Il tuo nome"
-	le_n.text = ospite_nome
-	le_n.max_length = 16
-	le_n.position = Vector2(x, y)
-	le_n.size = Vector2(bw, 60)
-	le_n.add_theme_font_size_override("font_size", 28)
-	le_n.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	radice.add_child(le_n)
+	var le_n := _campo(radice, ospite_nome, "Il tuo nome", x, y, bw, 60, 28, 16, true)
 	y += 80
 	if ospite_stato.begins_with("errore:"):
 		_et(radice, ospite_stato.substr(7), 22, Color(1, 0.6, 0.5), x, y, bw, font_b, true)
@@ -2483,12 +2597,17 @@ func _prova(cosa: String) -> void:
 				posti_conf.append({"nome": "Avversario %d" % posti_conf.size(), "tipo": "ia"})
 			par["auto"] = "1"
 			_inizia_partita()
+			if par.has("veloce"):
+				motore.lento = 0.0
 			if cosa == "3d":
 				_cambia_vista()
 		"regole":
 			_apri_regole(int(par.get("pagina", "0")))
 		"nuova":
 			schermo = "nuova"
+			sporco = true
+		"entra":
+			schermo = "entra"
 			sporco = true
 		"opzioni":
 			regole_opz["reworked"] = true
@@ -2508,6 +2627,25 @@ func _prova(cosa: String) -> void:
 		if not mm.is_empty():
 			mostro_dett = mm[0]
 		sporco = true
+	if par.has("vicino"):
+		# prova del montaggio di un monumento: vicino=zeus livello=5 dopo=<istante dell'animazione>
+		await get_tree().create_timer(3.0).timeout
+		get_tree().paused = false
+		var dm := str(par["vicino"])
+		motore.MON[dm]["liv"] = int(par.get("livello", "5")) - 1
+		mappa3d.aggiorna(motore)
+		mappa3d.centro = mappa3d.px3(Pezzi.BOX_MONUMENTI[dm])
+		mappa3d.dist = 4.6
+		mappa3d.pitch = 0.5
+		await get_tree().create_timer(0.5).timeout
+		motore.MON[dm]["liv"] = int(par.get("livello", "5"))
+		mappa3d.aggiorna(motore)
+	if par.has("attendi"):
+		# aspetta una battaglia, una caccia o la fine prima di scattare
+		for i in 4000:
+			await get_tree().create_timer(0.05).timeout
+			if (par["attendi"] == "battaglia" and battaglia_ora.has("fa")) or (par["attendi"] == "caccia" and not caccia_ora.is_empty()) or (par["attendi"] == "fine" and motore.fine):
+				break
 	if par.has("scatta"):
 		await get_tree().create_timer(1.0 if par.has("dettaglio") or par.has("mostro") else float(par.get("dopo", "3"))).timeout
 		sporco = true
@@ -2516,3 +2654,407 @@ func _prova(cosa: String) -> void:
 		await RenderingServer.frame_post_draw
 		get_viewport().get_texture().get_image().save_png(str(par["scatta"]))
 		get_tree().quit()
+
+func _nove(p: Control, nome: String, x: float, y: float, w: float, h: float, m: int, col := Color.WHITE) -> NinePatchRect:
+	var n := NinePatchRect.new()
+	n.texture = _tex("ui/" + nome)
+	n.patch_margin_left = m
+	n.patch_margin_right = m
+	n.patch_margin_top = m
+	n.patch_margin_bottom = m
+	n.axis_stretch_horizontal = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	n.axis_stretch_vertical = NinePatchRect.AXIS_STRETCH_MODE_TILE_FIT
+	n.position = Vector2(x, y)
+	n.size = Vector2(w, h)
+	n.modulate = col
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(n)
+	return n
+
+## colore vivo a partire da uno scuro: serve per le linee al neon e per tingere le targhe
+func _vivo(c: Color, v := 0.95) -> Color:
+	var mx := maxf(c.r, maxf(c.g, c.b))
+	if mx < 0.01:
+		return Color(v, v, v)
+	return Color(c.r * v / mx, c.g * v / mx, c.b * v / mx)
+
+## plancia: cornice di metallo consumato con la linea luminosa del colore dato. Il contenuto sta fra 20 e w - 20
+func _cornice(p: Control, x: float, y: float, w: float, h: float, col := ACCIAIO) -> Control:
+	var c := Control.new()
+	c.position = Vector2(x, y)
+	c.size = Vector2(w, h)
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.add_child(c)
+	_nove(c, "cornice", 0, 0, w, h, 36)
+	_nove(c, "neon", 0, 0, w, h, 36, _vivo(col))
+	return c
+
+## pannello leggero con linea luminosa sottile. Il contenuto sta fra 10 e w - 10
+func _quadro(p: Control, x: float, y: float, w: float, h: float, col := ACCIAIO, luce := 1.0) -> Control:
+	var c := Control.new()
+	c.position = Vector2(x, y)
+	c.size = Vector2(w, h)
+	c.mouse_filter = Control.MOUSE_FILTER_STOP
+	p.add_child(c)
+	_nove(c, "pannello", 0, 0, w, h, 24)
+	_nove(c, "neon_p", 0, 0, w, h, 24, Color(_vivo(col), luce))
+	return c
+
+## targhetta di sezione, come «Attacco speciale» sulle plance dei mostri
+func _targhetta(p: Control, t: String, fs: int, x: float, y: float, w: float, h: float, col := ACCIAIO) -> Label:
+	var n := NinePatchRect.new()
+	n.texture = _tex("ui/titolo")
+	n.patch_margin_left = 30
+	n.patch_margin_right = 30
+	n.patch_margin_top = 0
+	n.patch_margin_bottom = 0
+	# la targa è alta 96: si scala per avere sempre le punte giuste
+	var k := h / 96.0
+	n.position = Vector2(x, y)
+	n.size = Vector2(w / k, 96)
+	n.scale = Vector2(k, k)
+	n.modulate = _vivo(col)
+	n.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(n)
+	var fw := font_c.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if fw > w - h * 0.6:
+		fs = maxi(12, int(fs * (w - h * 0.6) / fw))
+	var l := _et(p, t, fs, BIANCO, x, y + (h - fs * 1.2) / 2.0, w, font_c, true, false)
+	return l
+
+func _ico(p: Control, nome: String, x: float, y: float, s: float, col := BIANCO) -> TextureRect:
+	var r := _img(p, "ui/ico_" + nome, x, y, s, s)
+	r.modulate = col
+	return r
+
+## icona e valore affiancati, centrati nello spazio dato
+func _dato(p: Control, ico: String, t: String, x: float, y: float, w: float, h: float, col := BIANCO, col_i := Color(0.75, 0.78, 0.82)) -> void:
+	var fs := int(h * 0.86)
+	var tw := font_c.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	while tw + h + 3 > w and fs > 10:
+		fs -= 1
+		tw = font_c.get_string_size(t, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	var s := minf(h, w - tw - 3)
+	var x0 := x + (w - s - 3 - tw) / 2.0
+	_ico(p, ico, x0, y + (h - s) / 2.0, s, col_i)
+	_et(p, t, fs, col, x0 + s + 3, y + (h - fs * 1.2) / 2.0, tw + 6, font_c, false, false)
+
+func _stile_targa(col: Color, nome := "targa") -> StyleBoxTexture:
+	var s := StyleBoxTexture.new()
+	s.texture = _tex("ui/" + nome)
+	s.set_texture_margin_all(18)
+	s.modulate_color = col
+	s.content_margin_left = 10
+	s.content_margin_right = 10
+	s.content_margin_top = 2
+	s.content_margin_bottom = 2
+	return s
+
+func _tessera(p: Control, ico: String, nome: String, desc: String, x: float, y: float, w: float, h: float, col: Color, cb: Callable, attivo := true, luce := false) -> Button:
+	var b := _btn(p, "", 10, x, y, w, h, cb, attivo, col)
+	var lato_i := clampf(h - 14, 18.0, minf(44.0, w * 0.22))
+	var tx := 10.0
+	if ico != "":
+		_ico(b, ico, 9, (h - lato_i) / 2.0, lato_i, BIANCO if attivo else Color(0.42, 0.44, 0.48))
+		tx = lato_i + 14
+	var tw := w - tx - 7
+	var fs := int(clampf(h * 0.42, 17.0, 25.0))
+	var con_d := desc != "" and h >= 46
+	if con_d:
+		fs = mini(fs, 22)
+	var lw := font_c.get_string_size(nome, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+	if lw > tw - 6:
+		fs = maxi(13, int(fs * (tw - 6) / lw))
+	var c := BIANCO if attivo else Color(0.55, 0.57, 0.61)
+	var dh := h - fs * 1.15 - 8
+	if con_d:
+		_et(b, nome, fs, c, tx, 4, tw, font_c, false, false)
+		_rtl_adatta(b, desc, 15, tx, 4 + fs * 1.15, tw, dh, Color(0.82, 0.84, 0.88) if attivo else Color(0.55, 0.56, 0.6), 9)
+	else:
+		_et(b, nome, fs, c, tx, (h - fs * 1.2) / 2.0, tw, font_c, false, false)
+	if luce:
+		_nove(b, "neon_p", -6, -6, w + 12, h + 12, 24, AZZURRO)
+	return b
+
+func _velo(w: float, h: float, chiudi: Callable, scuro := 0.965) -> Control:
+	var p := _pan(radice, 0, 0, w, h, Color(0.02, 0.025, 0.04, scuro), Color(0, 0, 0, 0), 0, 0)
+	p.gui_input.connect(func(e):
+		if _tocco(e):
+			chiudi.call()
+			sporco = true)
+	var b := _btn(p, "", 20, w - 66, 12, 54, 54, func():
+		chiudi.call()
+		sporco = true, true, ROSSO, null, "chiudi")
+	b.z_index = 5
+	return p
+
+## dove sta il volto in ogni illustrazione (da 0 a 1)
+const VOLTI := {"achille": Vector2(0.46, 0.2), "cassandra": Vector2(0.35, 0.17), "cleito": Vector2(0.28, 0.2), "elena": Vector2(0.49, 0.22), "eracle": Vector2(0.39, 0.15), "ettore": Vector2(0.47, 0.18), "odisseo": Vector2(0.31, 0.12), "perseo": Vector2(0.25, 0.26)}
+
+## illustrazione che riempie il riquadro senza deformarsi (alto: tiene la parte alta, cioè il volto)
+func _arte(p: Control, nome: String, x: float, y: float, w: float, h: float, alto := 0.42) -> TextureRect:
+	var tx := _tex(nome)
+	var r := TextureRect.new()
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.stretch_mode = TextureRect.STRETCH_SCALE
+	r.position = Vector2(x, y)
+	r.size = Vector2(w, h)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	if tx:
+		var iw := float(tx.get_width())
+		var ih := float(tx.get_height())
+		var k := maxf(w / iw, h / ih)
+		var a := AtlasTexture.new()
+		a.atlas = tx
+		var rw := w / k
+		var rh := h / k
+		var fu: Vector2 = VOLTI.get(nome.trim_prefix("ui/eroe_"), Vector2(0.42, 0.2))
+		# il volto resta sempre nel riquadro: a metà in larghezza, un po' sopra la metà in altezza
+		a.region = Rect2(clampf(fu.x * iw - rw * 0.5, 0, iw - rw), clampf(fu.y * ih - rh * alto, 0, ih - rh), rw, rh)
+		r.texture = a
+	p.add_child(r)
+	return r
+
+func _sfuma(p: Control, x: float, y: float, w: float, h: float, da: Color, a: Color, orizz := false) -> void:
+	var g := Gradient.new()
+	g.set_color(0, da)
+	g.set_color(1, a)
+	var t := GradientTexture2D.new()
+	t.gradient = g
+	t.fill_to = Vector2(1, 0) if orizz else Vector2(0, 1)
+	var r := TextureRect.new()
+	r.texture = t
+	r.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	r.position = Vector2(x, y)
+	r.size = Vector2(w, h)
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(r)
+
+func _campo(p: Control, t: String, segnaposto: String, x: float, y: float, w: float, h: float, fs: int, mx: int, centro := false) -> LineEdit:
+	var le := LineEdit.new()
+	le.text = t
+	le.placeholder_text = segnaposto
+	le.max_length = mx
+	le.position = Vector2(x, y)
+	le.size = Vector2(w, h)
+	le.alignment = HORIZONTAL_ALIGNMENT_CENTER if centro else HORIZONTAL_ALIGNMENT_LEFT
+	le.add_theme_font_override("font", font_m)
+	le.add_theme_font_size_override("font_size", fs)
+	le.add_theme_color_override("font_color", BIANCO)
+	var s := _stile(Color(0.02, 0.025, 0.035, 0.9), ACCIAIO.darkened(0.35), 1, 7)
+	s.content_margin_left = 12
+	le.add_theme_stylebox_override("normal", s)
+	var s2 := s.duplicate()
+	s2.border_color = AZZURRO
+	s2.set_border_width_all(2)
+	le.add_theme_stylebox_override("focus", s2)
+	p.add_child(le)
+	return le
+
+## scelta fra più voci affiancate: quella attiva è accesa. voci: [[chiave, testo, icona], ...]
+func _scelta_voci(p: Control, voci: Array, ora: String, x: float, y: float, w: float, h: float, fs: int, cb: Callable) -> void:
+	var bw := w / voci.size()
+	for i in voci.size():
+		var k: String = voci[i][0]
+		_btn(p, voci[i][1], fs, x + i * bw, y, bw - 6, h, func():
+			cb.call(k)
+			sporco = true, true, ORO if ora == k else PIETRA2, null, voci[i][2] if voci[i].size() > 2 else "")
+
+func _interruttore(p: Control, acceso: bool, x: float, y: float, w: float, h: float, cb: Callable, attivo := true) -> void:
+	_btn(p, "Sì" if acceso else "No", 18, x, y, w, h, func():
+		cb.call()
+		sporco = true, attivo, Color(0.25, 0.75, 0.45) if acceso else PIETRA2)
+
+# la grandezza dei comandi segue lo schermo: computer, tablet e telefono, in orizzontale e in verticale
+func _adatta_scala() -> void:
+	var s := Vector2(get_window().size)
+	if s.x < 10 or s.y < 10:
+		return
+	var dpr := maxf(1.0, DisplayServer.screen_get_scale()) if rete and rete.web else 1.0
+	var css := s / dpr
+	var v: Vector2i
+	if s.x >= s.y:
+		var h := 900.0 if css.y >= 560 else 720.0
+		var w := h * s.x / s.y
+		if w < 1180.0:
+			w = 1180.0
+			h = w * s.y / s.x
+		v = Vector2i(int(w), int(h))
+	else:
+		var w := 900.0 if css.x >= 560 else 720.0
+		v = Vector2i(int(w), int(w * s.y / s.x))
+	if get_window().content_scale_size != v:
+		get_window().content_scale_size = v
+
+# ================================================================== disegno degli schermi
+func _sopra_mappa() -> float:
+	var mm = motore.mostri_in_gioco()
+	var dei: Array = motore.MON.keys()
+	var s := 52.0
+	var spazio := RM.size.x - 16
+	var una: bool = (mm.size() + dei.size()) * (s + 4) + 20 <= spazio
+	var y := RM.position.y + 6
+	var x := RM.position.x + 8
+	for m in mm:
+		var mk: String = m
+		var b := _pan(radice, x, y, s, s, Color(0.1, 0.03, 0.04, 0.88), Color(0.85, 0.22, 0.16), 2, 9)
+		b.gui_input.connect(func(e):
+			if _tocco(e):
+				mostro_dett = mk
+				sporco = true)
+		_img(b, "mostri/" + m, 3, 2, s - 6, s - 14)
+		var fatte := 0
+		var tot: int = motore.MO[m]["ferite"].size()
+		for f in motore.MO[m]["ferite"]:
+			if int(f[2]) >= 0:
+				fatte += 1
+		# le ferite: una tacca per ognuna, accese quelle già fatte
+		var tw := (s - 10) / maxf(1, tot)
+		for i in tot:
+			_pan(b, 5 + i * tw, s - 9, maxf(2.0, tw - 2), 5, Color(1, 0.4, 0.25) if i < fatte else Color(0.35, 0.2, 0.2), Color(0, 0, 0, 0), 0, 0).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		x += s + 4
+	if not una:
+		y += s + 4
+	x = RM.position.x + RM.size.x - 8 - dei.size() * (s + 4)
+	for m in dei:
+		var liv := clampi(int(motore.MON[m]["liv"]), 0, 5)
+		var cd := Color(Dati.MONUMENTI[m]["colore"])
+		var b := _pan(radice, x, y, s, s, Color(0.03, 0.05, 0.08, 0.88), cd, 2, 9)
+		b.gui_input.connect(func(e):
+			if _tocco(e):
+				mostra_dei = true
+				sporco = true)
+		_img(b, "monumenti/" + str(m) if _tex("monumenti/" + str(m)) else "monumenti/%s_5" % m, 3, 2, s - 6, s - 14).modulate = Color.WHITE.lerp(_vivo(cd), 0.35)
+		for i in 5:
+			_pan(b, 5 + i * (s - 10) / 5.0, s - 9, (s - 10) / 5.0 - 2, 5, _vivo(cd) if i < liv else Color(0.2, 0.22, 0.26), Color(0, 0, 0, 0), 0, 0).mouse_filter = Control.MOUSE_FILTER_IGNORE
+		x += s + 4
+	return y + s - RM.position.y
+
+# ------------------------------------------------------------------ la decisione in corso, con il Consigliere
+func _consigliato(v) -> bool:
+	if consiglio_ora == null:
+		return false
+	if v is Dictionary and consiglio_ora is Dictionary:
+		return str(v.get("a", "?")) == str(consiglio_ora.get("a", "")) and str(v.get("k", "?")) == str(consiglio_ora.get("k", ""))
+	return typeof(v) == typeof(consiglio_ora) and v == consiglio_ora
+
+func _righe_diario(p: Control, x: float, y: float, w: float, h: float) -> void:
+	var fs := 15
+	var c := Control.new()
+	c.position = Vector2(x, y)
+	c.size = Vector2(w, h)
+	c.clip_contents = true
+	c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	p.add_child(c)
+	var yy := h
+	for i in range(diario.size() - 1, -1, -1):
+		var r: Array = diario[i]
+		var titolo: bool = r[1] in ["turno", "titolo"]
+		var f: Font = font_m if titolo else font_b
+		var alt := f.get_multiline_string_size(r[0], HORIZONTAL_ALIGNMENT_LEFT, w, fs).y + 4
+		yy -= alt
+		if yy < 0:
+			break
+		_et(c, r[0], fs, _col_diario(r[1]), 0, yy, w, f)
+
+func _col_diario(t: String) -> Color:
+	match t:
+		"turno", "titolo": return ORO2
+		"battaglia", "morte": return Color(1, 0.62, 0.52)
+		"mostro", "caccia": return Color(1, 0.75, 0.5)
+		"ben", "art", "impresa", "preghiera": return AZZURRO
+	return CREMA
+
+func _striscia() -> void:
+	var x := RS.position.x
+	var y := RS.position.y
+	var w := RS.size.x
+	var ch := RS.size.y - 38
+	var cd := _carta_dim(ch, ch)
+	# a destra: imprese e templi
+	var nq: int = motore.slot_imprese.size()
+	var tw := cd.x * 1.4
+	var stretto := w < 1000
+	var qw := cd.x if not stretto else cd.x * 0.82
+	var gw := maxf(1, nq) * (qw + 6) + tw + 14
+	var gx := x + w - gw
+	var rw = motore.rw()
+	_targhetta(radice, "Imprese" + (" (+%d)" % motore.mazzo_q.size() if rw and not motore.mazzo_q.is_empty() else ""), 18, gx, y + 3, maxf(1, nq) * (qw + 6) - 6, 25, Color(0.35, 0.8, 0.45))
+	for i in nq:
+		var qq: String = motore.slot_imprese[i]
+		_img(radice, "carte/" + qq, gx + i * (qw + 6), y + 32, qw, ch, func():
+			zoom_carta = qq
+			sporco = true)
+	if nq == 0:
+		_et(radice, "nessuna", 15, GRIGIO, gx, y + 40, qw, font_b, true, false)
+	var tx := gx + maxf(1, nq) * (qw + 6) + 4
+	_targhetta(radice, "Templi %d/%d" % [motore.templi_fatti, motore.max_templi], 18, tx, y + 3, tw, 25, ORO)
+	if not motore.carta_tempio.is_empty():
+		var ct: String = "tempio_" + str(motore.carta_tempio["id"])
+		_img(radice, "carte/" + ct, tx, y + 32, tw, tw * 496.0 / 693.0, func():
+			zoom_carta = ct
+			sporco = true)
+	var ry := y + 32 + tw * 496.0 / 693.0 + 5
+	_btn(radice, "Carte in tavola", 15, tx, ry, tw, maxf(28.0, y + RS.size.y - 6 - ry), func():
+		mostra_moduli = true
+		sporco = true, true, AZZURRO if rw else PIETRA2)
+	var mia := _mano_di()
+	var occ := 200.0
+	if mia >= 0:
+		var Gm: Dictionary = motore.G[mia]
+		occ = maxf(200.0, Gm["mano"].size() * (cd.x + 6)) + (Gm["art"].size() + Gm["tenute"].size()) * (cd.x + 6) + Gm["ben"].size() * (cd.y + 6) + 30
+	var libero := gx - x - 18 - occ
+	var sc: Array = _carte_tavola().filter(func(z): return z[0] != "" and str(z[1]).contains("scopert")) if rw else []
+	if sc.size() > 0 and libero > sc.size() * cd.x * 0.36:
+		var pw := minf(cd.x, libero / sc.size() - 6)
+		var sx := gx - 12 - sc.size() * (pw + 6)
+		_targhetta(radice, "Scoperte", 18, sx, y + 3, sc.size() * (pw + 6) - 6, 25, AZZURRO)
+		for i in sc.size():
+			var id: String = sc[i][0]
+			_img(radice, "carte/" + id, sx + i * (pw + 6), y + 32, pw, pw * 693.0 / 496.0, func():
+				zoom_carta = id
+				sporco = true)
+		gx = sx
+	_mano(x + 8, y, gx - x - 18, RS.size.y, cd)
+
+func _mano_di() -> int:
+	if ospite:
+		return ospite_g
+	if mano_di >= 0:
+		return mano_di
+	for i in posti.size():
+		if posti[i]["tipo"] == "umano":
+			return i
+	return -1
+
+func _ferite(p: Control, fer: Array, x: float, y: float, w: float, mx: float) -> void:
+	var fw := minf(mx, w / maxf(1, fer.size()) - 5)
+	var i := 0
+	for f in fer:
+		var b := _pan(p, x + i * (fw + 5), y, fw, fw, Color(0.06, 0.06, 0.08), Color(0.35, 0.65, 1.0) if f[1] == "P" else (Color(1, 0.85, 0.3) if f[1] == "A" else Color(0.6, 0.15, 0.12)), 3, 8)
+		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		_img(b, "icone/" + f[0], 5, 5, fw - 10, fw - 10)
+		if int(f[2]) >= 0:
+			var seg := _pan(b, 0, 0, fw, fw, Color(Dati.COLORI[motore.G[int(f[2])]["colore"]], 0.78), Color(1, 1, 1), 2, 8)
+			seg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_ico(seg, "chiudi", fw * 0.2, fw * 0.2, fw * 0.6)
+		i += 1
+
+func _carte_tavola() -> Array:
+	var l := []
+	for q in motore.slot_imprese:
+		l.append([q, "Impresa"])
+	if not motore.carta_tempio.is_empty():
+		l.append(["tempio_" + str(motore.carta_tempio["id"]), "Carta Tempio"])
+	if motore.rw():
+		for e in motore.ev_scoperti:
+			l.append([e, "Evento scoperto"])
+		for c in motore.scop_c:
+			l.append([c, "Combattimento scoperta"])
+		for a in motore.scop_art:
+			l.append([a, "Artefatto scoperto"])
+	return l + _carte_moduli()
+
+func _titolo_breve(t: String) -> String:
+	return t.trim_prefix("Reworked: ").trim_prefix("Guida: ").capitalize() if false else (t.trim_prefix("Reworked: ").trim_prefix("Guida: "))
+
