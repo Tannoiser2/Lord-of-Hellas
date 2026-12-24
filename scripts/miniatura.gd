@@ -156,7 +156,9 @@ static func gonfia(nome: String, tx: Texture2D) -> ArrayMesh:
 static func crea(nome: String, tx: Texture2D, mat_img: Material, alt: float, base_col: StandardMaterial3D, tinta := Color(0, 0, 0, 0)) -> Node3D:
 	var n := Node3D.new()
 	var raggio := alt * 0.3
-	var chi := "oplita" if nome.get_file().begins_with("oplita") else nome.get_file()
+	var chi := nome.get_file()
+	if chi.begins_with("oplita"):
+		alt *= {"oplita_giallo": 1.2, "oplita_blu": 1.08}.get(chi, 1.0)      # la lancia supera la testa: il soldato resta alto come gli altri
 	var ps := scolpita(chi)
 	if ps:
 		if basi.is_empty():

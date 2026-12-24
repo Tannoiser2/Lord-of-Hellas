@@ -8,8 +8,8 @@ for f in sorted(glob.glob(src+'/*.glb')):
     n=os.path.basename(f)[:-4]
     m=trimesh.load(f,force='mesh',process=False)
     m=trimesh.Trimesh(m.vertices,m.faces,process=False); m.merge_vertices(merge_tex=True,merge_norm=True,digits_vertex=5); m.update_faces(m.nondegenerate_faces()); m.remove_unreferenced_vertices()
-    if n=='oplita' and len(m.faces)>2600: m=m.simplify_quadric_decimation(face_count=2600)
-    if n not in('oplita','sacerdote') and len(m.faces)>9000: m=m.simplify_quadric_decimation(face_count=16000 if n in('tifone','kronos') else 9000)
+    if n.startswith('oplita') and len(m.faces)>2600: m=m.simplify_quadric_decimation(face_count=2600)
+    if not n.startswith('oplita') and n!='sacerdote' and len(m.faces)>9000: m=m.simplify_quadric_decimation(face_count=22000 if n=='tifone' else 16000 if n=='kronos' else 9000)
     if n=='sacerdote' and len(m.faces)>2200: m=m.simplify_quadric_decimation(face_count=2200)
     v=m.vertices.copy(); lo,hi=v.min(0),v.max(0); v[:,1]-=lo[1]; v/=hi[1]-lo[1]
     b=v[v[:,1]<0.05]; c=(b.min(0)+b.max(0))/2; v[:,0]-=c[0]; v[:,2]-=c[2]; r=float(np.percentile(np.hypot(b[:,0]-c[0],b[:,2]-c[2]),98))
@@ -40,4 +40,5 @@ for f in sorted(glob.glob(src+'/*.glb')):
     col=(np.dstack([a,a,a,np.ones_like(a)])[0]*255).astype(np.uint8)
     g=trimesh.Trimesh(V,F,vertex_normals=N,vertex_colors=col,process=False); g.export(f'{out}/{n}.glb')
     print(n,len(F),len(V),basi[n],os.path.getsize(f'{out}/{n}.glb')//1024,'KB')
+p=out+'/basi.json'; basi={**(json.load(open(p)) if os.path.exists(p) else {}),**basi}
 json.dump(basi,open(out+'/basi.json','w'),indent=0)

@@ -25,10 +25,13 @@ func _init() -> void:
 		for f in DirAccess.get_files_at("res://assets/img/" + d):
 			if f.ends_with(".webp") and not f.contains("plancia"):
 				nomi.append(d + "/" + f.get_basename())
-	nomi.append_array(["pedine/oplita_rosso", "pedine/musa"])
+	if a.size() > 2:      # solo gli opliti dei sei eserciti e Tifone
+		nomi = ["pedine/oplita_rosso", "pedine/oplita_blu", "pedine/oplita_verde", "pedine/oplita_giallo", "pedine/oplita_viola", "pedine/oplita_marrone", "mostri/tifone"]
+	else:
+		nomi.append_array(["pedine/oplita_rosso", "pedine/musa"])
 	var t0 := Time.get_ticks_msec()
 	for i in nomi.size():
-		var n: Node3D = m._sagoma(nomi[i], 0.9, Color(0.5, 0.2, 0.2))
+		var n: Node3D = m._sagoma(nomi[i], 0.9, {"oplita_blu": Color(0.2, 0.35, 0.65), "oplita_verde": Color(0.2, 0.5, 0.25), "oplita_giallo": Color(0.6, 0.48, 0.15), "oplita_viola": Color(0.45, 0.25, 0.6), "oplita_marrone": Color(0.5, 0.3, 0.2)}.get(nomi[i].get_file(), Color(0.5, 0.2, 0.2)))
 		n.position = Vector3((i % 7 - 3) * 1.15, 0, (i / 7 - 1.5) * 1.3)
 		n.rotation.y = ang
 		w.add_child(n)

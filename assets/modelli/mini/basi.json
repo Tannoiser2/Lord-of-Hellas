@@ -17,7 +17,6 @@
 "minotauro": 0.324,
 "musa": 0.302,
 "odisseo": 0.382,
-"oplita": 0.438,
 "perseo": 0.408,
 "pitone": 0.611,
 "sacerdote": 0.247,
@@ -25,5 +24,11 @@
 "sfinge": 0.738,
 "sirena": 0.501,
 "talos": 0.402,
-"tifone": 0.427
+"tifone": 0.449,
+"oplita_blu": 0.332,
+"oplita_giallo": 0.245,
+"oplita_marrone": 0.346,
+"oplita_rosso": 0.35,
+"oplita_verde": 0.242,
+"oplita_viola": 0.438
 }

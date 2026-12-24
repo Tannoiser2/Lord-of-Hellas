@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://cxtftoik0o5so"
-path="res://.godot/imported/oplita.glb-7379178a6048630e588bfcd71a2c6a08.scn"
+uid="uid://c2sbepctnwvww"
+path="res://.godot/imported/oplita_verde.glb-3853345a17f01f6421c7a75730fc6f21.scn"
 
 [deps]
 
-source_file="res://assets/modelli/mini/oplita.glb"
-dest_files=["res://.godot/imported/oplita.glb-7379178a6048630e588bfcd71a2c6a08.scn"]
+source_file="res://assets/modelli/mini/oplita_verde.glb"
+dest_files=["res://.godot/imported/oplita_verde.glb-3853345a17f01f6421c7a75730fc6f21.scn"]
 
 [params]
 
