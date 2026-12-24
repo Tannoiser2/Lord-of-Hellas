@@ -2650,7 +2650,7 @@ func _prova(cosa: String) -> void:
 				if par.has("sacerdoti"):
 					while motore.G.any(func(x): return not Dati.COLORI.has(x["colore"])):
 						await get_tree().process_frame
-					motore.MON[z]["sac"] = range(mini(5, motore.G.size()))
+					motore.MON[z]["sac"] = range(motore.G.size()).slice(-5)
 		mappa3d.aggiorna(motore)
 	if par.has("attendi"):
 		# aspetta una battaglia, una caccia o la fine prima di scattare
