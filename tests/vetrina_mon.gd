@@ -25,7 +25,7 @@ func _init() -> void:
 	var c := Camera3D.new()
 	c.fov = 34
 	w.add_child(c)
-	c.look_at_from_position(Vector3(0, 3.6, 8.6), Vector3(0, 0.85, 0))
+	c.look_at_from_position(Vector3(0, 3.0, 7.0), Vector3(0, 0.85, 0))
 	for i in 5:
 		await process_frame
 	root.get_texture().get_image().save_png(a[0])

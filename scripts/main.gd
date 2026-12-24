@@ -2632,13 +2632,21 @@ func _prova(cosa: String) -> void:
 		await get_tree().create_timer(3.0).timeout
 		get_tree().paused = false
 		var dm := str(par["vicino"])
-		motore.MON[dm]["liv"] = int(par.get("livello", "5")) - 1
+		if dm != "tutti":
+			motore.MON[dm]["liv"] = int(par.get("livello", "5")) - 1
 		mappa3d.aggiorna(motore)
-		mappa3d.centro = mappa3d.px3(Pezzi.BOX_MONUMENTI[dm])
-		mappa3d.dist = 4.6
-		mappa3d.pitch = 0.5
+		if dm != "tutti":
+			mappa3d.centro = mappa3d.nodi["mon_" + dm].position
+			mappa3d.dist = 4.6
+			mappa3d.pitch = 0.5
+		else:
+			mappa3d.centro = Vector3(-0.6, 0, 0.6)
+			mappa3d.dist = 15.5
+			mappa3d.pitch = 0.8
 		await get_tree().create_timer(0.5).timeout
-		motore.MON[dm]["liv"] = int(par.get("livello", "5"))
+		for z in motore.MON:
+			if dm == "tutti" or z == dm:
+				motore.MON[z]["liv"] = int(par.get("livello", "5"))
 		mappa3d.aggiorna(motore)
 	if par.has("attendi"):
 		# aspetta una battaglia, una caccia o la fine prima di scattare

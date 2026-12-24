@@ -233,7 +233,10 @@ static func monumento(dio: String, liv: int, alt: float, col: Color) -> Node3D:
 		m.metallic_specular = 0.3
 		mat[k] = m
 	for i in clampi(liv, 1, 5):
-		var q := scolpita("mon_%s_%d" % [dio, i + 1]).instantiate() as Node3D
+		var ps := scolpita("mon_%s_%d" % [dio, i + 1])
+		if ps == null:
+			continue        # Atlante è un pezzo solo
+		var q := ps.instantiate() as Node3D
 		for mi in q.find_children("*", "MeshInstance3D", true, false):
 			mi.material_override = mat[k]
 		q.scale = Vector3(alt, alt, alt)

@@ -308,7 +308,8 @@ func _crea(p: Dictionary) -> Node3D:
 			var liv: int = p["liv"]
 			var colm := Color(Dati.MONUMENTI[p["m"]]["colore"])
 			var n := Node3D.new()
-			var scolpito := Miniatura.monumento(p["m"], liv, 1.35, colm)
+			var alt_m: float = {"poseidone": 1.12, "efesto": 1.2, "atlante": 1.25}.get(p["m"], 1.35)      # le statue larghe un po' più basse
+			var scolpito := Miniatura.monumento(p["m"], liv, alt_m, colm)
 			var prima: int = liv_visti.get(p["m"], liv)
 			liv_visti[p["m"]] = liv
 			var fase := "monumenti/%s_%d" % [p["m"], clampi(liv, 1, 5)]
@@ -324,7 +325,7 @@ func _crea(p: Dictionary) -> Node3D:
 				bs.visible = false
 				n.add_child(stat)
 				if liv > prima:
-					Miniatura.monta(stat, liv, 1.35)
+					Miniatura.monta(stat, liv, alt_m)
 			elif stat:
 				stat.position.y = 0.045
 				n.add_child(stat)
