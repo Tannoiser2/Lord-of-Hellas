@@ -8,6 +8,7 @@ const RIGHE := 72           # finezza della griglia
 static var mesh := {}
 static var scene := {}
 static var mat := {}
+static var basi := {}       # raggio della base di ogni modello scolpito
 
 static func scolpita(nome: String) -> PackedScene:
 	var f := "res://assets/modelli/mini/%s.glb" % nome
@@ -155,24 +156,29 @@ static func gonfia(nome: String, tx: Texture2D) -> ArrayMesh:
 static func crea(nome: String, tx: Texture2D, mat_img: Material, alt: float, base_col: StandardMaterial3D, tinta := Color(0, 0, 0, 0)) -> Node3D:
 	var n := Node3D.new()
 	var raggio := alt * 0.3
-	var ps := scolpita("oplita" if nome.get_file().begins_with("oplita") else nome.get_file())
+	var chi := "oplita" if nome.get_file().begins_with("oplita") else nome.get_file()
+	var ps := scolpita(chi)
 	if ps:
+		if basi.is_empty():
+			var x = JSON.parse_string(FileAccess.get_file_as_string("res://assets/modelli/mini/basi.json"))
+			basi = x if x is Dictionary else {"-": 0.3}
+		# i modelli sono già alti 1 e centrati sulla base; le ombre nelle pieghe sono nei colori dei vertici
 		var mo := ps.instantiate() as Node3D
-		var ab := AABB()
-		var primo := true
-		for mi in mo.find_children("*", "MeshInstance3D", true, false):
-			var a: AABB = mi.transform * mi.get_aabb()
-			ab = a if primo else ab.merge(a)
-			primo = false
+		var ct := tinta if tinta.a > 0.0 else Color(0.62, 0.61, 0.6)
+		var kt := "scolpita" + ct.to_html()
+		if not mat.has(kt):
 			var sm := StandardMaterial3D.new()
-			sm.albedo_color = tinta if tinta.a > 0.0 else Color(0.55, 0.54, 0.53)
-			sm.roughness = 0.8
-			sm.metallic_specular = 0.2
-			mi.material_override = sm
-		var s := alt / maxf(0.001, ab.size.y)
-		mo.scale = Vector3(s, s, s)
-		mo.position = Vector3(-ab.get_center().x * s, 0.03 - ab.position.y * s, -ab.get_center().z * s)
-		raggio = clampf(maxf(ab.size.x, ab.size.z) * s * 0.42, 0.06, alt * 0.45)
+			sm.albedo_color = ct
+			sm.vertex_color_use_as_albedo = true
+			sm.roughness = 0.75
+			sm.metallic_specular = 0.25
+			sm.cull_mode = BaseMaterial3D.CULL_DISABLED
+			mat[kt] = sm
+		for mi in mo.find_children("*", "MeshInstance3D", true, false):
+			mi.material_override = mat[kt]
+		mo.scale = Vector3(alt, alt, alt)
+		mo.position.y = 0.03
+		raggio = (0.36 if chi == "chimera" else maxf(0.28, float(basi.get(chi, 0.3)))) * alt * 1.1
 		n.add_child(mo)
 	elif tx:
 		var me := gonfia(nome, tx)

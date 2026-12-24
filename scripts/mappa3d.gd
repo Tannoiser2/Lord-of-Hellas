@@ -233,7 +233,7 @@ func _crea(p: Dictionary) -> Node3D:
 				j += 1
 			return np
 		"musa":
-			return _sagoma(p["img"], 0.34, p["col"])
+			return _sagoma(p["img"], 0.34, p["col"], Color(0.62, 0.61, 0.6).lerp(p["col"], 0.38))
 		"oricalco":
 			var oc := MeshInstance3D.new()
 			var cyo := CylinderMesh.new()
@@ -271,7 +271,7 @@ func _crea(p: Dictionary) -> Node3D:
 			n.add_child(mi)
 			return n
 		"eroe":
-			return _sagoma(p["img"], 0.7, p["col"])
+			return _sagoma(p["img"], 0.7, p["col"], Color(0.62, 0.61, 0.6).lerp(p["col"], 0.38))
 		"mostro":
 			var n := _sagoma(p["img"], 1.0, Color(0.3, 0.16, 0.36))
 			if M and M.MO.has(p["m"]):
@@ -334,13 +334,8 @@ func _crea(p: Dictionary) -> Node3D:
 			n.add_child(l)
 			var i := 0
 			for c in p["sac"]:
-				var s := MeshInstance3D.new()
-				var sp := SphereMesh.new()
-				sp.radius = 0.05
-				sp.height = 0.1
-				s.mesh = sp
-				s.material_override = _mat_col(c)
-				s.position = Vector3(-0.2 + i * 0.12, 0.05, 0.42)
+				var s := _sagoma("pedine/sacerdote", 0.24, c, c)
+				s.position = Vector3(-0.3 + (i % 5) * 0.15, 0.0, 0.42 + (i / 5) * 0.16)
 				n.add_child(s)
 				i += 1
 			return n
